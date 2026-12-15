@@ -29,4 +29,4 @@ The patient or caregiver sees a list of past consultations with the date, the me
 - No past consultations → an empty state explains how to start one.
 - The consultation is still processing → the row shows "processing" and opens when ready.
 - The device is offline → the list shows saved rows and opening a row says the transcript is unavailable.
-- The history is opened on a shared device → the list requires the same consent session that created it.
+- The history is opened on a shared device → the list requires the same browser session key that created it.

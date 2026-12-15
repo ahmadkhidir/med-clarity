@@ -9,7 +9,7 @@
 As Folake Adebayo, I want to record my consultation in one tap, so that I can review what the clinician said when I get home.
 
 **Description:**
-The patient records the consultation in the browser with a visible recording indicator and a timer, or uploads an audio file captured elsewhere. Recording stops at ten minutes and the patient is told the limit. The app checks that speech is audible before it accepts the recording.
+The patient records the consultation in the browser with a visible recording indicator and a timer, or uploads an audio file captured elsewhere. Recording stops at ten minutes and the patient is told the limit. The app checks that speech is audible before it accepts the recording. A content validation failure on upload (no audible speech, audio longer than ten minutes, or unsupported content) creates a Recording with status rejected and the matching rejection reason; a transport or schema failure (file too large, unsupported MIME type, or malformed request) is rejected with 413, 415, or 422 respectively before any Recording is created.
 
 **Acceptance Criteria:**
 - **Given** both consents are captured
@@ -20,13 +20,17 @@ The patient records the consultation in the browser with a visible recording ind
   **Then** recording stops automatically and the patient sees that the limit was reached.
 - **Given** the patient uploads an audio file longer than ten minutes
   **When** the file is selected
-  **Then** the file is rejected with the ten-minute limit stated.
+  **Then** a Recording is stored with status rejected and rejection reason too_long, and the ten-minute limit is stated.
+- **Given** the patient uploads a file larger than the size limit, with an unsupported MIME type, or with a malformed request
+  **When** the upload is sent
+  **Then** it is rejected with 413, 415, or 422 respectively and no Recording is created.
 - **Given** the microphone is denied
   **When** the patient taps record
   **Then** the app explains how to enable it and offers the upload path.
 
 **Edge Cases & Failure States:**
-- Silence or background noise only → the recording is rejected with "no audible speech" and the patient can retake.
+- Silence or background noise only → a Recording is stored with status rejected and reason no_speech, and the patient sees "no audible speech" and can retake.
+- Unsupported audio content → a Recording is stored with status rejected and reason unsupported_format, and the patient can retake or upload another file.
 - Incoming call or app switch during recording → recording pauses and resumes when the patient returns, with a visible pause state.
 - Upload fails → the patient can retry or record live.
-- File format is unsupported → the app lists the accepted formats and offers live recording.
+- File MIME type is unsupported → the upload is rejected with 415 before any Recording exists; the app lists the accepted formats and offers live recording.

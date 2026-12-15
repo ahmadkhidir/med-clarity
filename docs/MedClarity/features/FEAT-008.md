@@ -13,8 +13,8 @@ The patient can play the explanation as audio in English or Hausa, with play, pa
 
 **Model Behavior:**
 - **Input:** the explanation text and a supported audio language.
-- **Output:** audio for the explanation.
-- **Output contract:** an audio stream with a duration; the client offers play, pause, and replay and keeps the text visible.
+- **Output:** ordered audio parts for the explanation.
+- **Output contract:** ordered audio parts, each with a part index, part count, and part duration; the client plays parts in order, queues the next part, offers play, pause, and replay, and keeps the text visible.
 - **Fallback:** if audio fails or the language has no voice, the text remains and a notice says audio is unavailable; English audio is offered when possible.
 
 **Acceptance Criteria:**
@@ -33,6 +33,6 @@ The patient can play the explanation as audio in English or Hausa, with play, pa
 
 **Edge Cases & Failure States:**
 - Audio generation fails → the text remains and a retry control appears.
-- The explanation is longer than the audio limit → it is read in parts, with the next part queued.
+- The explanation is longer than the audio limit → it is returned as ordered parts with part index, part count, and part duration; the client plays them in order and queues the next part.
 - The patient changes the language during playback → playback stops and the new language is offered.
 - The device volume is muted → the app does not claim the audio played; the play state remains visible.

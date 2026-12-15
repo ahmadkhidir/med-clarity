@@ -23,7 +23,7 @@ The browser records audio and renders the conversation. A single backend deploya
 **Responsibility:** Validate consultation links, enforce consent and request limits, and route requests.
 **Provides:** One entry point for the client, signed-link validation, and size and rate limits.
 **Consumes:** Consent and access service, consultation orchestrator, audit store, and object store.
-**Platform Notes:** Stateless; TLS termination; 10-minute audio and 10 MB photo limits.
+**Platform Notes:** Stateless; TLS termination; 10-minute audio and 10 MB photo limits. Upload content validation failures create a rejected Recording with the matching reason; transport or schema failures return 413, 415, or 422 before a Recording is created.
 
 ### Component: Consent and access service
 
@@ -62,17 +62,17 @@ The browser records audio and renders the conversation. A single backend deploya
 
 ### Component: Translation service
 
-**Responsibility:** Translate explanations into the five supported languages while preserving citations.
-**Provides:** Translated sections with the same citation identifiers.
+**Responsibility:** Translate the en-NG explanation into the other supported languages on request while preserving citations.
+**Provides:** Translated explanation versions with the same citation identifiers and doses.
 **Consumes:** Explanation and the language model provider.
-**Platform Notes:** Quotes keep the original text; numbers and doses are preserved.
+**Platform Notes:** Quotes keep the original text; numbers and doses are preserved; each target language is a separate Explanation version created on request.
 
 ### Component: Speech synthesis service
 
 **Responsibility:** Read explanations aloud in English and Hausa.
-**Provides:** Audio for an explanation.
+**Provides:** Ordered audio parts for an explanation, each with part index, part count, and part duration.
 **Consumes:** Explanation text and the speech synthesis provider.
-**Platform Notes:** English and Hausa only; text remains when audio is unavailable.
+**Platform Notes:** English and Hausa only; the client plays parts in order and queues the next part; text remains when audio is unavailable.
 
 ### Component: Medicine reference service
 
@@ -86,7 +86,7 @@ The browser records audio and renders the conversation. A single backend deploya
 **Responsibility:** Read medicine name, strength, and printed dose from a prescription or pack photo.
 **Provides:** Structured medicine fields with a confidence value.
 **Consumes:** Photo from the object store, the language model provider, and the medicine reference service.
-**Platform Notes:** Handwritten prescriptions are out of scope; blurry photos are rejected.
+**Platform Notes:** Handwritten prescriptions are out of scope; rejected, unreadable, or handwritten photos are rejected with a validation response and no MedicineCheck is persisted, so the user retakes or uses manual entry; another patient's medicine details are never stored.
 
 ### Component: Evaluation harness
 
@@ -149,7 +149,7 @@ The API gateway and model-call services scale horizontally behind the gateway. T
 
 ## Cross-Cutting Concerns
 
-Authentication uses signed consultation links and a consent gate, with no patient accounts. Admin access uses SSO with MFA on the hosting console. Authorization is scoped to one consultation per link.
+Authentication uses signed consultation links and a consent gate, with no patient accounts or passwords. The browser generates and stores an opaque browser session key in `Preference.sessionKey` on first visit and sends it in the `X-Session-Key` header for session-scoped operations (preferences, history, and starting a consultation). The server binds preferences and consultations created by that browser session to the key, while consultation content still requires the signed consultation link scoped to that one consultation. Admin access uses SSO with MFA on the hosting console. Authorization is scoped to one consultation per link.
 
 Jobs carry idempotency keys. Provider calls retry with exponential backoff, failed transcriptions land in a dead-letter queue, and the client offers a retry. Partial results are labelled rather than shown as complete.
 

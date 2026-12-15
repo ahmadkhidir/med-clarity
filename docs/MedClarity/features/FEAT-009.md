@@ -14,7 +14,7 @@ The agent checks whether a claim or question can be answered from the visit befo
 **Model Behavior:**
 - **Input:** the question or claim, the transcript confidence, and the visit summary.
 - **Output:** one classification: answerable, unclear, out_of_scope, or emergency, with a reason and the next step.
-- **Output contract:** classification plus reason; the client shows an escalation card for unclear and out_of_scope, and an emergency card for emergency.
+- **Output contract:** the agent reply stores its classification, reason, and next step so the client shows an escalation card for unclear and out_of_scope and an emergency card for emergency, and both cards remain available in conversation history; patient questions store null for all three.
 - **Fallback:** when uncertain, classify as unclear and escalate rather than answer.
 
 **Acceptance Criteria:**

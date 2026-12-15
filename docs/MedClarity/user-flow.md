@@ -175,12 +175,12 @@ flowchart TD
 
 1. `Consultation Chat` shows the explanation. Hauwa taps "Add prescription photo".
 2. `Prescription photo` opens as a sheet. She takes or chooses a clear photo.
-3. The sheet shows the medicine name, strength, and printed dose for confirmation.
-4. The fields match the medicine named in the visit. Hauwa taps confirm.
+3. The sheet shows the medicine name, strength, and printed dose for confirmation and asks her to confirm the medicine belongs to this consultation.
+4. The fields match the medicine named in the visit. Hauwa confirms the medicine belongs to this consultation and taps confirm.
 5. The medicine is in the reference set. `Consultation Chat` shows "Medicine confirmed" and keeps the dose explanation.
 6. Outcome: the medicine details are confirmed against the photo and the visit.
 
-**Alternate path A: Photo is unreadable.** At step 3, if the photo is blurry or handwritten, the sheet asks for a clearer photo or manual entry and guesses no fields.
+**Alternate path A: Photo is unreadable.** At step 3, if the photo is blurry or handwritten, the sheet asks for a clearer photo or manual entry, guesses no fields, and persists no MedicineCheck.
 
 **Alternate path B: Photo does not match the visit.** At step 4, if the photo names a different medicine or dose, `Consultation Chat` flags the mismatch and asks which one the clinician prescribed; Hauwa confirms one before the flow continues.
 

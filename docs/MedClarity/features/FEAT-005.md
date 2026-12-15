@@ -9,13 +9,13 @@
 As Folake Adebayo, I want the clinician's words explained in plain language with the original quote, so that I can trust and understand the explanation.
 
 **Description:**
-The agent writes a plain-language explanation for each section of the visit. Every statement sits next to the transcript quote and timestamp it came from, or the medicine reference field it used. A statement the transcript or reference cannot support is left out.
+The agent writes a plain-language explanation for each section of the visit, with the initial explanation version stored in en-NG. Every statement sits next to the transcript quote and timestamp it came from, or the medicine reference field it used. A statement the transcript or reference cannot support is left out.
 
 **Model Behavior:**
 - **Input:** visit summary, transcript segments, and medicine reference records.
 - **Output:** a plain-language explanation per section, with every statement linked to a segment identifier or reference field.
-- **Output contract:** free text plus structured citations; the client shows the quote and timestamp beside each statement.
-- **Fallback:** unsupported statements are omitted; a section with no grounded content says the visit did not cover it; if the whole visit is too unclear, the agent shows the escalation card and produces no explanation.
+- **Output contract:** free text plus structured citations; each explanation version is pending, ready, or failed, and the client shows the quote and timestamp beside each ready statement.
+- **Fallback:** unsupported statements are omitted; a section with no grounded content says the visit did not cover it; if the explanation fails, the version is failed and the client shows a retry control; if the whole visit is too unclear, the agent shows the escalation card and produces no explanation.
 
 **Acceptance Criteria:**
 - **Given** a visit summary with grounded items

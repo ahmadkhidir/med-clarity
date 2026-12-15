@@ -13,8 +13,8 @@ The patient or caregiver can ask a question about the visit, and the agent answe
 
 **Model Behavior:**
 - **Input:** the patient's question, the transcript, the explanation, and medicine reference records.
-- **Output:** an answer with a citation, or a refusal with a reason and a next step.
-- **Output contract:** free text plus citation; a refusal carries an escalation action.
+- **Output:** an answer with a citation, or a refusal with a classification, reason, and next step.
+- **Output contract:** free text plus citation; the agent reply stores its classification, reason, and next step so the escalation action remains available in conversation history, while the patient question stores null for all three.
 - **Fallback:** if the answer is not in the visit or the reference, refuse and escalate; the agent does not fill the gap from general knowledge.
 
 **Acceptance Criteria:**

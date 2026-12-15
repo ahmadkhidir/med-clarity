@@ -102,7 +102,7 @@ erDiagram
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/consent-record.schema.json",
   "title": "ConsentRecord",
-  "description": "Personal data: consent captured for one consultation from the patient and the clinician.",
+  "description": "Personal data: consent captured for one consultation from the patient and the clinician. Created when the patient confirms consent on the screen (initially screen), and becomes mixed when the clinician later approves after spoken consent; before the patient confirms, no ConsentRecord exists.",
   "type": "object",
   "properties": {
     "id": {
@@ -144,7 +144,7 @@ erDiagram
         "spoken",
         "mixed"
       ],
-      "description": "How approval was captured; mixed when one party used the screen and the other spoke."
+      "description": "How approval was captured; starts as screen when the patient confirms on the consent screen and becomes mixed when the clinician later approves after spoken consent."
     },
     "declinedAt": {
       "type": [
@@ -307,7 +307,7 @@ erDiagram
         "upload_failed",
         null
       ],
-      "description": "Why the recording was rejected, or null."
+      "description": "Why the recording has status rejected, or null. Content validation failures create a rejected Recording with the matching reason; transport or schema failures are rejected before a Recording is created."
     },
     "uploadedAt": {
       "type": "string",
@@ -652,7 +652,7 @@ erDiagram
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/explanation.schema.json",
   "title": "Explanation",
-  "description": "Sensitive health data: one language version of a consultation explanation.",
+  "description": "Sensitive health data: one language version of a consultation explanation. The initial version is stored in en-NG; other language versions are created on request and preserve citation identifiers and doses.",
   "type": "object",
   "properties": {
     "id": {
@@ -672,7 +672,16 @@ erDiagram
         "yo",
         "ig"
       ],
-      "description": "One of the five supported languages."
+      "description": "One of the five supported languages; the initial explanation version is en-NG."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "ready",
+        "failed"
+      ],
+      "description": "Readiness state; pending until generation finishes, ready when the explanation is available, failed when no explanation could be produced."
     },
     "createdAt": {
       "type": "string",
@@ -689,6 +698,7 @@ erDiagram
     "id",
     "consultationId",
     "language",
+    "status",
     "createdAt",
     "updatedAt"
   ],
@@ -864,7 +874,7 @@ erDiagram
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/message.schema.json",
   "title": "Message",
-  "description": "Sensitive health data: one patient question or agent reply in the consultation chat.",
+  "description": "Sensitive health data: one patient question or agent reply in the consultation chat. Agent replies carry classification, reason, and nextStep so escalation and emergency cards remain available in conversation history; patient questions use null for all three.",
   "type": "object",
   "properties": {
     "id": {
@@ -910,6 +920,36 @@ erDiagram
       ],
       "description": "One of the five supported languages."
     },
+    "classification": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "answerable",
+        "unclear",
+        "out_of_scope",
+        "emergency",
+        null
+      ],
+      "description": "Agent reply classification; null on patient questions."
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why the agent classified the reply this way, or null on patient questions.",
+      "maxLength": 1000
+    },
+    "nextStep": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What the patient should do next, or null on patient questions.",
+      "maxLength": 1000
+    },
     "createdAt": {
       "type": "string",
       "format": "date-time",
@@ -923,6 +963,9 @@ erDiagram
     "kind",
     "text",
     "language",
+    "classification",
+    "reason",
+    "nextStep",
     "createdAt"
   ],
   "additionalProperties": false
@@ -1015,7 +1058,7 @@ erDiagram
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/medicine-check.schema.json",
   "title": "MedicineCheck",
-  "description": "Sensitive health data: a medicine check created from a prescription photo or manual entry.",
+  "description": "Sensitive health data: a medicine check created from a prescription photo or manual entry, with the user's confirmation that the medicine belongs to this consultation.",
   "type": "object",
   "properties": {
     "id": {
@@ -1025,6 +1068,10 @@ erDiagram
     "consultationId": {
       "type": "string",
       "description": "Reference to the Consultation this check belongs to."
+    },
+    "belongsToConsultation": {
+      "type": "boolean",
+      "description": "Whether the user confirmed the medicine belongs to this consultation; false or absent confirmation blocks confirmation and prevents storing another patient's medicine details."
     },
     "photoObjectKey": {
       "type": [
@@ -1064,10 +1111,9 @@ erDiagram
         "pending",
         "confirmed",
         "mismatch",
-        "unverified",
-        "rejected"
+        "unverified"
       ],
-      "description": "State of the medicine check."
+      "description": "State of the medicine check. Rejected or unreadable photos and handwritten prescriptions are rejected with a validation response and no MedicineCheck is persisted; the user retakes or uses manual entry."
     },
     "medicineReferenceId": {
       "type": [
@@ -1101,6 +1147,7 @@ erDiagram
   "required": [
     "id",
     "consultationId",
+    "belongsToConsultation",
     "photoObjectKey",
     "medicineName",
     "strength",
@@ -1132,7 +1179,7 @@ erDiagram
     },
     "sessionKey": {
       "type": "string",
-      "description": "Personal data: pseudonymous browser session key.",
+      "description": "Personal data: opaque browser session key generated and stored by the browser on first visit and sent in the X-Session-Key header for session-scoped operations; the server binds preferences and consultations created by this browser session to the key.",
       "maxLength": 128
     },
     "language": {

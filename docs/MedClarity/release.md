@@ -29,8 +29,8 @@ flowchart LR
 | Phase | Audience | Duration | Exit criteria |
 |---|---|---|---|
 | Phase 1: Internal verification | Build team, 5 people | 3 days | All P0 acceptance criteria pass; 50-claim grounding audit at 95% or higher with zero unsupported claims; cost per visit at or below $0.10; no Critical or High security finding |
-| Phase 2: Closed tester cohort | 20 to 30 patients and caregivers in Nigeria | 2 weeks | 50% feedback participation; 70% teach-back comprehension; 80% task completion; 95% grounded explanation rate; spend at or below $10; no unresolved High risk |
-| Phase 3: Test close | None; data read-only | 3 days | 100% of test consultations deleted within retention; feedback reviewed; post-test report approved by Product lead and Clinical reviewer |
+| Phase 2: Closed tester cohort | 20 to 30 patients and caregivers in Nigeria | 2 weeks | 50% external survey feedback participation; 70% teach-back comprehension; 80% task completion; 95% grounded explanation rate; spend at or below $10; no unresolved High risk |
+| Phase 3: Test close | None; data read-only | 3 days | 100% of test consultations deleted within retention; external survey feedback reviewed; post-test report approved by Product lead and Clinical reviewer |
 
 | Flag | Feature | Default | Rollout | Kill switch |
 |---|---|---|---|---|
@@ -84,4 +84,5 @@ Follow-up: remove `consultation_history` and `settings_preferences` at test clos
 - **Release notes:** published in the tester WhatsApp group and emailed to the clinical partner before each deployment and at test close.
 - **Status page:** no public status page; an in-app maintenance notice and a tester WhatsApp message are sent within 30 minutes of a SEV-1 outage.
 - **Stakeholder updates:** Product lead, Clinical reviewer, and Privacy lead are told before each Phase 2 deployment and after any rollback; a written summary goes out within 24 hours.
+- **Tester feedback:** collected through an external survey linked in tester communications (WhatsApp and email), not through an in-app screen, feature, entity, or API endpoint; the exported survey feedback follows NFR-039 in [nfr](nfr.md).
 - **Post-release review:** within 48 hours of each phase close, the Product lead, Clinical reviewer, and Privacy lead review the phase against its exit criteria and track actions.

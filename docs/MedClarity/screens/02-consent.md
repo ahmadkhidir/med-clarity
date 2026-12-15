@@ -16,7 +16,7 @@
 | Consent summary | Display | Names what is recorded, the retention periods, who can access it, how to delete it, and the clinician's right to decline | All | none | Static |
 | Consent script | Display | Shows the sentence the patient can read to the clinician | All | none | Static |
 | Play consent summary | Button | Reads the consent summary aloud for the clinician | All | Tertiary | Static |
-| Patient consent checkbox | Input (Checkbox) | Confirms the patient's consent | All | none | WRITE[ConsentRecord(patientConsented, patientConsentedAt)] |
+| Patient consent checkbox | Input (Checkbox) | Confirms the patient's consent | All | none | WRITE[ConsentRecord(patientConsented, patientConsentedAt, consentMethod)] |
 | Clinician approve | Button | Captures the clinician's approval, whether given on screen or spoken | All | Primary | WRITE[ConsentRecord(clinicianConsented, clinicianConsentedAt, consentMethod)] |
 | Clinician decline | Button | Records the clinician's decline and blocks recording | All | Secondary | WRITE[ConsentRecord(clinicianConsented, declinedAt)] |
 | Back to Welcome | Button | Returns to Welcome without recording | All | Tertiary | Static |

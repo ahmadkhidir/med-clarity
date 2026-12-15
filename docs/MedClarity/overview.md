@@ -48,7 +48,7 @@ The prototype is tested with 20 to 30 patients and caregivers in Nigeria, using 
 | Recall comprehension | Share of testers who correctly restate the condition in the clinician's words, one medicine instruction, and one follow-up step after using the agent | unknown | 70% | End of the two-week test | [release](release.md) |
 | Grounded explanation rate | Share of audited explanation claims that trace to a transcript segment or reference field, with every unsupported claim suppressed | unknown | 95% | Pre-test audit | [nfr](nfr.md) |
 | Task completion | Share of recordings that produce a usable explanation without human help | unknown | 80% | Two-week test | [release](release.md) |
-| Feedback participation | Share of invited testers who complete at least two recordings and the feedback form | unknown | 50% | Two-week test | [release](release.md) |
+| Feedback participation | Share of invited testers who complete at least two recordings and complete the external feedback survey linked in tester communications | unknown | 50% | Two-week test | [release](release.md) |
 
 ## SWOT Analysis
 

@@ -53,7 +53,7 @@ The maintenance window is Sunday 02:00 to 04:00 West Africa Time. The app shows 
 
 | ID | Control | Target or standard | Notes |
 |---|---|---|---|
-| NFR-015 | Authentication | Session-scoped access with a signed link; admin access uses SSO with MFA | No patient account or password in the prototype |
+| NFR-015 | Authentication | Browser session key sent in `X-Session-Key` for session-scoped operations; signed consultation link scoped to one consultation for consultation content; admin access uses SSO with MFA | No patient account or password; the browser generates and stores the opaque session key on first visit and the server binds preferences and consultations created by that browser session to the key |
 | NFR-016 | Password storage | Argon2id with 19 MiB memory, 2 iterations, and 1 parallelism (OWASP baseline) for any admin account | No patient passwords are stored |
 | NFR-017 | Transport encryption | TLS 1.3, TLS 1.2 minimum, HSTS enabled | All audio, photo, and text traffic |
 | NFR-018 | Data at rest | AES-256 encryption for audio, transcripts, and photos | Keys managed by the hosting provider |
@@ -94,11 +94,11 @@ The maintenance window is Sunday 02:00 to 04:00 West Africa Time. The app shows 
 | NFR-036 | Consultation content and access links | 14 days after recording | EU (Frankfurt) | Automatic purge, user deletion within 24 hours |
 | NFR-037 | Prescription photo | 24 hours after extraction | EU (Frankfurt) | Automatic purge |
 | NFR-038 | Consent record | 12 months after the test | EU (Frankfurt) | Retained as a legal record, identifiers minimized |
-| NFR-039 | Tester feedback | 12 months after the test | EU (Frankfurt) | Delete on request |
+| NFR-039 | Exported survey feedback | 12 months after the test | EU (Frankfurt) | Delete on request |
 | NFR-040 | Operational logs | 90 days | EU (Frankfurt) | Automatic purge |
 | NFR-042 | Preferences | 30 days after last use | EU (Frankfurt) | Automatic purge, user reset |
 
-Access, correction, export, and deletion requests are handled within 30 days. Consent is captured per consultation and can be withdrawn in the app; withdrawal deletes the audio and transcript within 24 hours. A breach is reported to the NDPC and affected users within 72 hours.
+Access, correction, export, and deletion requests are handled within 30 days. Consent is captured per consultation and can be withdrawn in the app; withdrawal deletes the audio and transcript within 24 hours. A breach is reported to the NDPC and affected users within 72 hours. Tester feedback is collected through an external survey linked in tester communications, not through an in-app screen, feature, entity, or API endpoint; NFR-039 applies to the exported survey feedback.
 
 ## Measurement & Verification
 

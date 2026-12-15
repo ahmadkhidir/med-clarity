@@ -9,7 +9,7 @@
 As Dr. Tunde Balogun, I want to see and approve what is recorded before the visit starts, so that I can protect my patients and myself.
 
 **Description:**
-Before the recorder starts, the patient sees a short consent screen that names what is recorded, how long it is kept, who can hear it, and how to delete it. The patient asks the clinician to read or listen to the same screen, and the clinician approves or declines in the app. Recording stays off until both approvals are captured. A decline ends the attempt without starting the recorder.
+Before the recorder starts, the patient sees a short consent screen that names what is recorded, how long it is kept, who can hear it, and how to delete it. The screen shows the empty or awaiting state and no consent record exists until the patient confirms. Confirming creates the consent record with method screen. The patient then asks the clinician to read or listen to the same screen, and the clinician approves or declines in the app; if the clinician approves after spoken consent, the method becomes mixed. Recording stays off until both approvals are captured. A decline ends the attempt without starting the recorder.
 
 **Acceptance Criteria:**
 - **Given** a patient starts a new consultation
@@ -27,6 +27,6 @@ Before the recorder starts, the patient sees a short consent screen that names w
 
 **Edge Cases & Failure States:**
 - Clinician cannot read the screen → the patient plays the spoken consent summary before approval.
-- Clinician approves verbally but does not tap the screen → the patient taps Clinician approve after the spoken approval, and the approval is stored with the spoken method.
+- Clinician approves verbally but does not tap the screen → the patient taps Clinician approve after the spoken approval, and the consent method becomes mixed.
 - Patient declines → no recording is made and the screen returns to the welcome state.
 - Consent screen is closed before approval → the recorder remains off and the consent attempt expires.

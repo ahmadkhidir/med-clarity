@@ -29,8 +29,8 @@
 | Language picker | Library: Language picker | Opens from the explanation to switch language | All | Tertiary | READ[Screen state] |
 | Follow-up input | Input (Text input) | Accepts a question about the visit | All | none | READ[Screen state] |
 | Send question | Button | Sends the question to the agent | All | Primary | WRITE[Message(text, language, role, kind, createdAt)] |
-| Message list | Display | Shows questions, answers, refusals, escalation cards, and emergency cards | All | none | READ[Message(role, kind, text, language, createdAt)]; READ[MessageCitation(quote, quoteStartSeconds, referenceField)] |
-| Prescription photo | Library: Prescription photo | Opens on Add prescription photo and blocks the chat until closed | All | Tertiary | READ[MedicineCheck(medicineName -> Slot.medicine-name, strength -> Slot.strength, printedDose -> Slot.printed-dose, status -> Slot.status)] |
+| Message list | Display | Shows questions, answers, refusals, escalation cards, and emergency cards | All | none | READ[Message(role, kind, text, language, classification, reason, nextStep, createdAt)]; READ[MessageCitation(quote, quoteStartSeconds, referenceField)] |
+| Prescription photo | Library: Prescription photo | Opens on Add prescription photo and blocks the chat until closed | All | Tertiary | READ[MedicineCheck(medicineName -> Slot.medicine-name, strength -> Slot.strength, printedDose -> Slot.printed-dose, status -> Slot.status, belongsToConsultation)] |
 | Evidence sheet | Library: Evidence sheet | Opens on a citation tap on Mobile, Phablet, and Tablet and blocks the chat until closed | Mobile, Phablet, Tablet | none | READ[ExplanationCitation(quote -> Slot.quote, quoteStartSeconds -> Slot.quote-start)] |
 | Evidence panel | Display | Shows the selected citation and audio on Desktop | Desktop | none | READ[ExplanationCitation(quote, quoteStartSeconds, quoteLanguage)] |
 | Delete consultation | Button | Opens the delete confirmation | All | Tertiary | Static |
@@ -76,7 +76,7 @@
 | Message list | Reference answer | A question is outside the visit but inside the medicine reference | The answer cites the reference and is labelled general medicine information. |
 | Message list | Unrelated question | The question is unrelated to the visit | The agent says it can only discuss this visit. |
 | Prescription photo | Open | Add prescription photo is tapped | The photo upload and medicine fields. |
-| Prescription photo | Unreadable | The photo is blurry or handwritten | A retake or manual entry message; no fields are guessed. |
+| Prescription photo | Unreadable | The photo is blurry or handwritten | A retake or manual entry message; no fields are guessed and no MedicineCheck is stored. |
 | Prescription photo | Upload error | The upload fails | Retry message and no fields. |
 | Delete confirmation | Open | Delete consultation is tapped | The dialog with Cancel and Delete. |
 | Delete confirmation | Error | The deletion fails | Inline error with retry; the consultation stays. |

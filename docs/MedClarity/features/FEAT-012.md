@@ -14,7 +14,7 @@ The patient chooses the explanation language, text size, contrast, whether audio
 **Acceptance Criteria:**
 - **Given** the settings screen
   **When** the patient chooses a language
-  **Then** new explanations open in that language.
+  **Then** the preferred-language version is requested for new explanations and opens once ready.
 - **Given** the patient increases the text size
   **When** the explanation is shown
   **Then** the text and controls grow without overlapping.
