@@ -1,0 +1,31 @@
+# Single source of truth for MedClarity feature flags (docs/MedClarity/release.md,
+# Rollout Phases & Feature Flags). The server evaluates these values server-side and the client
+# consumes the same ConfigMap; no Compose file, Dockerfile, or CI job restates a default.
+#
+# Every flag ships off in the base deployment. Audience rules and kill-switch behavior live here
+# once, alongside the defaults the deployments read.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: medclarity-feature-flags
+  labels:
+    app.kubernetes.io/name: medclarity-feature-flags
+    app.kubernetes.io/part-of: medclarity
+  annotations:
+    medclarity.eu/source: docs/MedClarity/release.md
+    medclarity.eu/flag-audience: |
+      prototype_access: On for the 30 invited testers at Phase 2 start
+      prescription_photo: 0 to 50% of testers on day 5, 100% on day 8 if no safety issue
+      consultation_history: On for internal testers on Phase 1 day 2; 100% at Phase 2 start
+      settings_preferences: On for internal testers on Phase 1 day 2; 100% at Phase 2 start
+    medclarity.eu/flag-kill-switch: |
+      prototype_access: Blocks new consent and recording; existing consultations read-only; maintenance notice shown
+      prescription_photo: Hides Add prescription photo and the Prescription photo sheet
+      consultation_history: Hides History; Consultation Chat stays on the current consultation
+      settings_preferences: Settings shows defaults and disables writes
+data:
+  # Generated from release.md defaults; change only through the rollout or rollback procedure.
+  FEATURE_PROTOTYPE_ACCESS: "false"
+  FEATURE_PRESCRIPTION_PHOTO: "false"
+  FEATURE_CONSULTATION_HISTORY: "false"
+  FEATURE_SETTINGS_PREFERENCES: "false"

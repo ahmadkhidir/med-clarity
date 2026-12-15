@@ -1,0 +1,17 @@
+# Non-secret runtime configuration shared by deployed client and server services. Environment
+# identity and public API routing are overlaid per environment; credentials and provider settings
+# resolve from the hosting secret store through the ExternalSecret manifests.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: medclarity-config
+  labels:
+    app.kubernetes.io/name: medclarity-config
+    app.kubernetes.io/part-of: medclarity
+data:
+  LOG_LEVEL: INFO
+  OBJECT_STORAGE_REGION: eu-frankfurt-1
+  OBJECT_STORAGE_BUCKET_AUDIO: medclarity-audio
+  OBJECT_STORAGE_BUCKET_PHOTOS: medclarity-photos
+  OPENFDA_API_BASE_URL: https://api.fda.gov
+  NEXT_PUBLIC_API_BASE_URL: /api

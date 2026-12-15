@@ -1,0 +1,380 @@
+name: CI
+
+# Phase 0 build and release pipeline: lint, type checks, build, unit/browser tests, migration
+# tests, contract lint, SBOM, dependency and secret scans, Compose validation, and container builds
+# (NFR-017..NFR-023, NFR-041; docs/MedClarity/architecture.md Build and release pipeline).
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  schedule:
+    # Weekly dependency and secret scan cadence required by NFR-022.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "24.20.0"
+  PNPM_VERSION: "9.15.9"
+  PYTHON_VERSION: "3.14.8"
+  UV_VERSION: "0.12.24"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  static:
+    name: static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          run_install: false
+
+      - name: Set up Node.js with pnpm cache
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Set up uv with lockfile cache
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: |
+            server/uv.lock
+            eval/uv.lock
+
+      - name: Clean install from lockfiles
+        run: |
+          pnpm install --frozen-lockfile
+          uv sync --frozen --project server
+          uv sync --frozen --project eval
+
+      - name: Client lint
+        run: pnpm --dir client lint
+
+      - name: Server lint
+        run: uv run --directory server ruff check .
+
+      - name: Server type check
+        run: uv run --directory server mypy app
+
+      - name: Evaluation harness lint
+        run: uv run --directory eval ruff check .
+
+      - name: Contract lint
+        run: pnpm --package=@redocly/cli dlx redocly lint .contracts/api/openapi.yaml
+
+  client-build:
+    name: client-build
+    needs: static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          run_install: false
+
+      - name: Set up Node.js with pnpm cache
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Clean install from lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Client production build
+        run: pnpm --dir client build
+
+  client-unit:
+    name: client-unit
+    needs: client-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          run_install: false
+
+      - name: Set up Node.js with pnpm cache
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Clean install from lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Client unit tests
+        run: pnpm --dir client test
+
+  client-e2e:
+    name: client-e2e
+    needs:
+      - client-build
+      - client-unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          run_install: false
+
+      - name: Set up Node.js with pnpm cache
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+
+      - name: Clean install from lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium with system dependencies
+        run: pnpm --dir client exec playwright install --with-deps chromium
+
+      - name: Client browser tests
+        run: pnpm --dir client test:e2e
+
+  server-test:
+    name: server-test
+    needs: static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17.7-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: medclarity
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d medclarity"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql+psycopg://postgres@localhost:5432/medclarity
+      MEDCLARITY_REQUIRE_DB_TESTS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv with lockfile cache
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: server/uv.lock
+
+      - name: Clean install from lockfile
+        run: uv sync --frozen --project server
+
+      # Includes PostgreSQL 17 migration upgrade/downgrade tests; MEDCLARITY_REQUIRE_DB_TESTS=1
+      # makes an unreachable database fail instead of skipping.
+      - name: Server tests and migration up/down tests
+        run: uv run --directory server pytest
+
+  eval-test:
+    name: eval-test
+    needs:
+      - static
+      - client-build
+      - server-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up uv with lockfile cache
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: eval/uv.lock
+
+      - name: Clean install from lockfile
+        run: uv sync --frozen --project eval
+
+      - name: Evaluation harness tests
+        run: uv run --directory eval pytest
+
+  security:
+    name: security
+    needs: static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Generate CycloneDX SBOM
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          list-all-pkgs: true
+          format: cyclonedx
+          output: sbom-cyclonedx.json
+          exit-code: "0"
+          hide-progress: true
+          skip-dirs: .git,node_modules,client/node_modules,client/.next,server/.venv,eval/.venv
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-cyclonedx
+          path: sbom-cyclonedx.json
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Dependency vulnerability scan (NFR-022)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: CRITICAL
+          exit-code: "1"
+          ignore-unfixed: false
+          hide-progress: true
+          skip-dirs: .git,node_modules,client/node_modules,client/.next,server/.venv,eval/.venv
+
+      - name: Secret scan (NFR-019)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: secret
+          severity: CRITICAL,HIGH,MEDIUM,LOW
+          exit-code: "1"
+          hide-progress: true
+          skip-dirs: .git,node_modules,client/node_modules,client/.next,server/.venv,eval/.venv
+          # The committed environment template holds only documented local values.
+          skip-files: .env.example
+
+  containers:
+    name: containers
+    needs: static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build server container image
+        run: docker build --file infra/Dockerfile.server --tag medclarity-server:ci .
+
+      - name: Build client container image
+        run: docker build --file infra/Dockerfile.client --tag medclarity-client:ci .
+
+      - name: Smoke-test server image health endpoint
+        run: |
+          set -euo pipefail
+          docker run --detach --name medclarity-server-ci --publish 18000:8000 medclarity-server:ci
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:18000/health | grep -q '"status":"ok"'; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs medclarity-server-ci
+          exit 1
+
+      - name: Smoke-test client image root and brand-mark route
+        run: |
+          set -euo pipefail
+          docker run --detach --name medclarity-client-ci --publish 13000:3000 medclarity-client:ci
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent --output /dev/null http://127.0.0.1:13000/; then
+              break
+            fi
+            if [ "$attempt" -eq 45 ]; then
+              docker logs medclarity-client-ci
+              exit 1
+            fi
+            sleep 1
+          done
+          curl --fail --silent --output /dev/null http://127.0.0.1:13000/brand-mark/favicon.ico
+
+      - name: Stop smoke-test containers
+        if: always()
+        run: docker rm --force medclarity-server-ci medclarity-client-ci >/dev/null 2>&1 || true
+
+  infra-validate:
+    name: infra-validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate local Compose stack
+        run: docker compose -f infra/compose.yaml config --quiet
+
+      - name: Validate deployment scripts
+        run: |
+          sh -n infra/deploy/rollback.sh
+          python3 -m py_compile infra/deploy/scripts/run-retention-job.py
+
+  ci-gate:
+    name: ci-gate
+    if: always()
+    needs:
+      - static
+      - client-build
+      - client-unit
+      - client-e2e
+      - server-test
+      - eval-test
+      - security
+      - containers
+      - infra-validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every CI job to pass
+        shell: bash
+        run: |
+          set -euo pipefail
+          results='${{ toJSON(needs) }}'
+          failures=$(printf '%s' "$results" | jq -r 'to_entries[] | select(.value.result != "success") | "\(.key)=\(.value.result)"')
+          if [ -n "$failures" ]; then
+            echo "CI gate failed:"
+            printf '%s\n' "$failures"
+            exit 1
+          fi
+          echo "All required CI jobs passed."

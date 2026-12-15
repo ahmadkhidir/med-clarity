@@ -1,0 +1,66 @@
+# One-shot Alembic migration job run before promotion (docs/MedClarity/release.md Migrations;
+# infra/AGENTS.md Reversible migrations). Every migration in CI has an upgrade and downgrade test;
+# a one-way migration requires recorded Release owner sign-off before this job is applied.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: medclarity-migrate
+  labels:
+    app.kubernetes.io/name: medclarity-migrate
+    app.kubernetes.io/component: migration
+    app.kubernetes.io/part-of: medclarity
+  annotations:
+    medclarity.eu/promotion-order: "1-before-deployment"
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: medclarity-migrate
+        app.kubernetes.io/component: migration
+        app.kubernetes.io/part-of: medclarity
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      nodeSelector:
+        topology.kubernetes.io/region: eu-frankfurt-1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          image: ghcr.io/ahmadkhidir/medclarity-server:0.1.0
+          imagePullPolicy: IfNotPresent
+          command: ["alembic", "upgrade", "head"]
+          envFrom:
+            - configMapRef:
+                name: medclarity-config
+            - configMapRef:
+                name: medclarity-feature-flags
+            - secretRef:
+                name: medclarity-server-secrets
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

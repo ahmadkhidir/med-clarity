@@ -1,0 +1,79 @@
+# Hourly retention and deletion job (docs/MedClarity/architecture.md Deletion jobs run hourly;
+# NFR-023, NFR-035..NFR-042). Retention periods stay in app.jobs.retention, which purges eligible
+# audio, photos, consultation content, links, preferences, consents, and audit rows and appends
+# each deletion audit event. The job never backs up or replicates consultation audio or photos.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: medclarity-retention-deletion
+  labels:
+    app.kubernetes.io/name: medclarity-retention-deletion
+    app.kubernetes.io/component: retention
+    app.kubernetes.io/part-of: medclarity
+spec:
+  schedule: "0 * * * *"
+  timeZone: "Etc/UTC"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: medclarity-retention-deletion
+        app.kubernetes.io/component: retention
+        app.kubernetes.io/part-of: medclarity
+    spec:
+      backoffLimit: 3
+      activeDeadlineSeconds: 900
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: medclarity-retention-deletion
+            app.kubernetes.io/component: retention
+            app.kubernetes.io/part-of: medclarity
+          annotations:
+            medclarity.eu/data-region: eu-frankfurt-1
+        spec:
+          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          nodeSelector:
+            topology.kubernetes.io/region: eu-frankfurt-1
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            fsGroup: 1001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: retention-deletion
+              image: ghcr.io/ahmadkhidir/medclarity-server:0.1.0
+              imagePullPolicy: IfNotPresent
+              command: ["python", "/app/scripts/run-retention-job.py"]
+              envFrom:
+                - configMapRef:
+                    name: medclarity-config
+                - configMapRef:
+                    name: medclarity-feature-flags
+                - secretRef:
+                    name: medclarity-server-secrets
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir: {}
