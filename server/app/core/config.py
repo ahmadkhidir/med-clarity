@@ -7,10 +7,10 @@ as `SecretStr` so accidental formatting or serialization cannot expose them (NFR
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -27,6 +27,11 @@ class Settings(BaseSettings):
 
     app_env: Literal["development", "test", "staging", "production"] = "development"
     log_level: Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"] = "INFO"
+
+    # Explicit browser origins allowed to call the API cross-origin. Empty means no explicit
+    # allowlist was configured, so non-production runs fall back to local loopback origins and
+    # production fails closed (see `app.core.cors`).
+    cors_allowed_origins: Annotated[list[str], NoDecode] = []
 
     database_url: SecretStr | None = None
 
@@ -66,6 +71,26 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return value.strip().upper()
         return value
+
+    @field_validator("cors_allowed_origins", mode="before")
+    @classmethod
+    def _parse_cors_allowed_origins(cls, value: object) -> object:
+        """Parse a comma-separated env value into explicit origins and reject wildcards."""
+        if isinstance(value, str):
+            raw_items = value.split(",")
+        elif isinstance(value, list | tuple):
+            raw_items = [str(item) for item in value]
+        else:
+            return value
+        origins: list[str] = []
+        for item in raw_items:
+            origin = item.strip().rstrip("/")
+            if not origin:
+                continue
+            if origin == "*":
+                raise ValueError("CORS_ALLOWED_ORIGINS must list explicit origins, not '*'")
+            origins.append(origin)
+        return origins
 
 
 @lru_cache(maxsize=1)
