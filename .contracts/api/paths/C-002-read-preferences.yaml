@@ -5,8 +5,9 @@ get:
   operationId: readPreferences
   summary: Read the current browser session's preferences.
   description: |
-    Returns the `Preference` saved for the session key in `X-Session-Key`, or `null` when the
-    browser has no saved preference yet (Welcome Empty and Settings Empty states).
+    Returns the `Preference` saved for the browser-generated opaque session key sent in
+    `X-Session-Key`, or `null` when the browser has no saved preference yet (Welcome Empty and
+    Settings Empty states). The server binds preferences to that session key.
   tags: [preferences]
   security:
     - sessionKey: []

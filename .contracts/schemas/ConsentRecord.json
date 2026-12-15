@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/consent-record.schema.json",
   "title": "ConsentRecord",
-  "description": "Personal data: consent captured for one consultation from the patient and the clinician.",
+  "description": "Personal data: consent captured for one consultation from the patient and the clinician. Created when the patient confirms consent on the screen (initially screen), and becomes mixed when the clinician later approves after spoken consent; before the patient confirms, no ConsentRecord exists.",
   "type": "object",
   "properties": {
     "id": {
@@ -44,7 +44,7 @@
         "spoken",
         "mixed"
       ],
-      "description": "How approval was captured; mixed when one party used the screen and the other spoke."
+      "description": "How approval was captured; starts as screen when the patient confirms on the consent screen and becomes mixed when the clinician later approves after spoken consent."
     },
     "declinedAt": {
       "type": [

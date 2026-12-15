@@ -7,12 +7,13 @@ post:
   description: |
     Stores the patient's question as a `Message` and returns the grounded agent reply as a
     `Message` with its `MessageCitation` records. The reply is one of `answer`, `refusal`,
-    `escalation`, or `emergency` per `Message.kind`, with the FEAT-009 classification
-    (`answerable`, `unclear`, `out_of_scope`, `emergency`), reason, and next step in
-    transport-only envelope fields. Out-of-scope and diagnosis requests refuse and escalate; an
-    emergency phrase returns the emergency classification and the local emergency number. If
-    the model provider fails, no answer is added and the existing explanation stays (FEAT-006,
-    FEAT-009, NFR-027, NFR-030).
+    `escalation`, or `emergency` per `Message.kind`, and carries the FEAT-009 `classification`
+    (`answerable`, `unclear`, `out_of_scope`, `emergency`), `reason`, and `nextStep` on the
+    `Message` entity. The stored patient question carries null for `classification`, `reason`,
+    and `nextStep`. Out-of-scope and diagnosis requests refuse and escalate; an emergency phrase
+    returns the emergency classification and the local emergency number. If the model provider
+    fails, no answer is added and the existing explanation stays (FEAT-006, FEAT-009, NFR-027,
+    NFR-030).
   tags: [messages]
   security:
     - signedLink: []
@@ -41,7 +42,7 @@ post:
           schema:
             type: object
             additionalProperties: false
-            required: [patientMessage, reply, citations, classification, reason, nextStep]
+            required: [patientMessage, reply, citations]
             properties:
               patientMessage:
                 $ref: '../../schemas/Message.json'
@@ -52,16 +53,6 @@ post:
                 description: Citations supporting the reply; empty for refusals, escalations, and emergencies.
                 items:
                   $ref: '../../schemas/MessageCitation.json'
-              classification:
-                type: string
-                enum: [answerable, unclear, out_of_scope, emergency]
-                description: Transport-only envelope carrying the FEAT-009 classification; matches the reply kind.
-              reason:
-                type: string
-                description: Transport-only envelope carrying the short reason shown on the escalation or emergency card.
-              nextStep:
-                type: string
-                description: Transport-only envelope carrying what to ask the clinician or pharmacist, or the local emergency number.
     '401':
       $ref: '../openapi.yaml#/components/responses/Unauthorized'
     '403':

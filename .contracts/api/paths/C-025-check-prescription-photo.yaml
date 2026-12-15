@@ -8,10 +8,11 @@ post:
     Accepts an image up to 10 MB, extracts medicine name, strength, and printed dose with a
     confidence value, and compares the result with the medicine named in the visit summary and
     the medicine reference set (FEAT-010, NFR-020, NFR-031). One `MedicineCheck` is returned per
-    medicine found in the photo; an entry is `pending` awaiting confirmation, `mismatch` when it
-    differs from the visit, or `unverified` when the medicine is outside the reference set.
-    Blurry or handwritten photos return `422` with no fields guessed, prompting retake or manual
-    entry.
+    medicine found in the photo; an entry starts with `belongsToConsultation` false awaiting the
+    user's confirmation, is `pending` awaiting field confirmation, `mismatch` when it differs from
+    the visit, or `unverified` when the medicine is outside the reference set. Blurry or
+    handwritten photos return `422` with no persisted `MedicineCheck` and no fields guessed,
+    prompting retake or manual entry; the status enum has no rejected value.
   tags: [medicine-checks]
   security:
     - signedLink: []

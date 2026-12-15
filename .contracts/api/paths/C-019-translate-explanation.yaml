@@ -5,11 +5,12 @@ post:
   operationId: translateExplanation
   summary: Request an explanation in a target language.
   description: |
-    Produces or returns the explanation in the target language with the same sections and
-    citation identifiers; each quote keeps its original text and gains a translation where
-    supported (FEAT-007). If translation fails, the client keeps the source-language explanation
-    and shows a retry notice; the `502` response has `retryable: true`. Requesting the source
-    language is rejected because the client disables that action.
+    Creates or returns the explanation version in the target language from the initial `en-NG`
+    version, with the same sections and citation identifiers; each quote keeps its original text
+    and gains a translation where supported (FEAT-007). If translation fails, the client keeps
+    the `en-NG` explanation and shows a retry notice; the `502` response has `retryable: true`.
+    Requesting `en-NG` as a translation target is rejected because the initial version is already
+    `en-NG` and the client disables that action.
   tags: [explanation]
   security:
     - signedLink: []
@@ -71,7 +72,7 @@ post:
     '404':
       $ref: '../openapi.yaml#/components/responses/NotFound'
     '409':
-      description: Source explanation is not ready yet.
+      description: Initial en-NG explanation status is pending or failed and is not ready to translate.
       content:
         application/json:
           schema:
@@ -79,7 +80,7 @@ post:
     '410':
       $ref: '../openapi.yaml#/components/responses/Gone'
     '422':
-      description: Target language is the source language or is not one of the five supported languages.
+      description: Target language is `en-NG` (the initial version) or is not one of the five supported languages.
       content:
         application/json:
           schema:

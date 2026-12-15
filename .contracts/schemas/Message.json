@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/message.schema.json",
   "title": "Message",
-  "description": "Sensitive health data: one patient question or agent reply in the consultation chat.",
+  "description": "Sensitive health data: one patient question or agent reply in the consultation chat. Agent replies carry classification, reason, and nextStep so escalation and emergency cards remain available in conversation history; patient questions use null for all three.",
   "type": "object",
   "properties": {
     "id": {
@@ -48,6 +48,36 @@
       ],
       "description": "One of the five supported languages."
     },
+    "classification": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "answerable",
+        "unclear",
+        "out_of_scope",
+        "emergency",
+        null
+      ],
+      "description": "Agent reply classification; null on patient questions."
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Why the agent classified the reply this way, or null on patient questions.",
+      "maxLength": 1000
+    },
+    "nextStep": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "What the patient should do next, or null on patient questions.",
+      "maxLength": 1000
+    },
     "createdAt": {
       "type": "string",
       "format": "date-time",
@@ -61,6 +91,9 @@
     "kind",
     "text",
     "language",
+    "classification",
+    "reason",
+    "nextStep",
     "createdAt"
   ],
   "additionalProperties": false

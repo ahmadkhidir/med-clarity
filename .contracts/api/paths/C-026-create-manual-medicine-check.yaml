@@ -6,9 +6,10 @@ post:
   summary: Create a medicine check from manual entry.
   description: |
     Creates a `MedicineCheck` from typed medicine name, strength, and printed dose when a photo is
-    unreadable or unavailable. The record has no photo object key, no confidence value, and no
-    photo expiry. A matching reference record is linked; a medicine outside the reference set is
-    returned as `unverified` with no dose explanation (FEAT-010).
+    unreadable or unavailable. The record stores `belongsToConsultation: true` from the user's
+    confirmation, has no photo object key, no confidence value, and no photo expiry. A matching
+    reference record is linked; a medicine outside the reference set is returned as `unverified`
+    with no dose explanation (FEAT-010).
   tags: [medicine-checks]
   security:
     - signedLink: []
@@ -32,10 +33,8 @@ post:
             printedDose:
               $ref: '../../schemas/MedicineCheck.json#/properties/printedDose'
             belongsToConsultation:
-              type: boolean
-              description: |
-                Transport-only request control from the Prescription photo sheet: the user confirms
-                the medicine belongs to this consultation. Must be true.
+              $ref: '../../schemas/MedicineCheck.json#/properties/belongsToConsultation'
+              description: Must be true; the user confirms the medicine belongs to this consultation.
   responses:
     '201':
       description: Manual medicine check created.

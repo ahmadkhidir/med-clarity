@@ -5,11 +5,11 @@ post:
   operationId: capturePatientConsent
   summary: Record the patient's consent for recording.
   description: |
-    Creates the consultation's `ConsentRecord` if needed and records the patient's approval with
-    the server UTC time in `patientConsentedAt` and `patientConsented` set to true. The
-    `consentMethod` starts as `screen`; it becomes `mixed` when the clinician later approves or
-    is approved via the spoken method (FEAT-001). The recorder stays off until the clinician
-    also approves.
+    Creates the consultation's `ConsentRecord` when the patient confirms consent on the screen
+    and records the patient's approval with the server UTC time in `patientConsentedAt` and
+    `patientConsented` set to true. The record's `consentMethod` starts as `screen`; it becomes
+    `mixed` when the clinician later approves after spoken consent (FEAT-001). Before this
+    action no `ConsentRecord` exists. The recorder stays off until the clinician also approves.
   tags: [consent]
   security:
     - signedLink: []

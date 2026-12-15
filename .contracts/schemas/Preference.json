@@ -11,7 +11,7 @@
     },
     "sessionKey": {
       "type": "string",
-      "description": "Personal data: pseudonymous browser session key.",
+      "description": "Personal data: opaque browser session key generated and stored by the browser on first visit and sent in the X-Session-Key header for session-scoped operations; the server binds preferences and consultations created by this browser session to the key.",
       "maxLength": 128
     },
     "language": {

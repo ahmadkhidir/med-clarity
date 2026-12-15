@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/medicine-check.schema.json",
   "title": "MedicineCheck",
-  "description": "Sensitive health data: a medicine check created from a prescription photo or manual entry.",
+  "description": "Sensitive health data: a medicine check created from a prescription photo or manual entry, with the user's confirmation that the medicine belongs to this consultation.",
   "type": "object",
   "properties": {
     "id": {
@@ -12,6 +12,10 @@
     "consultationId": {
       "type": "string",
       "description": "Reference to the Consultation this check belongs to."
+    },
+    "belongsToConsultation": {
+      "type": "boolean",
+      "description": "Whether the user confirmed the medicine belongs to this consultation; false or absent confirmation blocks confirmation and prevents storing another patient's medicine details."
     },
     "photoObjectKey": {
       "type": [
@@ -51,10 +55,9 @@
         "pending",
         "confirmed",
         "mismatch",
-        "unverified",
-        "rejected"
+        "unverified"
       ],
-      "description": "State of the medicine check."
+      "description": "State of the medicine check. Rejected or unreadable photos and handwritten prescriptions are rejected with a validation response and no MedicineCheck is persisted; the user retakes or uses manual entry."
     },
     "medicineReferenceId": {
       "type": [
@@ -88,6 +91,7 @@
   "required": [
     "id",
     "consultationId",
+    "belongsToConsultation",
     "photoObjectKey",
     "medicineName",
     "strength",

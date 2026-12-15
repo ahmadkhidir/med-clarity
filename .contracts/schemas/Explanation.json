@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/explanation.schema.json",
   "title": "Explanation",
-  "description": "Sensitive health data: one language version of a consultation explanation.",
+  "description": "Sensitive health data: one language version of a consultation explanation. The initial version is stored in en-NG; other language versions are created on request and preserve citation identifiers and doses.",
   "type": "object",
   "properties": {
     "id": {
@@ -22,7 +22,16 @@
         "yo",
         "ig"
       ],
-      "description": "One of the five supported languages."
+      "description": "One of the five supported languages; the initial explanation version is en-NG."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "ready",
+        "failed"
+      ],
+      "description": "Readiness state; pending until generation finishes, ready when the explanation is available, failed when no explanation could be produced."
     },
     "createdAt": {
       "type": "string",
@@ -39,6 +48,7 @@
     "id",
     "consultationId",
     "language",
+    "status",
     "createdAt",
     "updatedAt"
   ],

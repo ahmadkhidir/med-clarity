@@ -12,9 +12,10 @@ info:
 
     Authentication uses no patient account or password. Consultation-scoped operations accept
     either the signed consultation link bearer token issued once at consultation start, or the
-    browser session key (`X-Session-Key`) that owns the consultation session. Session-scoped
-    operations (preferences, history, starting a consultation) use the session key. Every
-    consultation link is scoped to one consultation and expires at the end of the 14-day
+    browser-generated opaque session key (`X-Session-Key`) that owns the consultation session.
+    Session-scoped operations (preferences, history, starting a consultation) use the session
+    key, which the server binds to preferences and consultations created by that browser session.
+    Every consultation link is scoped to one consultation and expires at the end of the 14-day
     retention period or on revocation/deletion (NFR-015, NFR-021).
 
     Error responses use the `ErrorResponse` envelope. Consultation audio, transcript,
@@ -106,9 +107,11 @@ components:
       in: header
       name: X-Session-Key
       description: |
-        Transport-only session envelope carrying the browser session key (`Preference.sessionKey`).
-        Required for session-scoped operations: preferences, consultation history, and starting a
-        consultation. Must be the same consent session that created a consultation to reopen it.
+        Transport-only session envelope carrying the browser-generated opaque session key
+        (`Preference.sessionKey`). Required for session-scoped operations: preferences,
+        consultation history, and starting a consultation. The server binds preferences and
+        consultations created by this browser session to the key; it must be the same consent
+        session that created a consultation to reopen it.
     signedLink:
       type: http
       scheme: bearer

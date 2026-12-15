@@ -64,7 +64,7 @@
         "upload_failed",
         null
       ],
-      "description": "Why the recording was rejected, or null."
+      "description": "Why the recording has status rejected, or null. Content validation failures create a rejected Recording with the matching reason; transport or schema failures are rejected before a Recording is created."
     },
     "uploadedAt": {
       "type": "string",

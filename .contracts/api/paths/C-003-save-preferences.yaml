@@ -5,8 +5,9 @@ put:
   operationId: savePreferences
   summary: Save the current browser session's preferences.
   description: |
-    Upserts the single `Preference` row for the session key in `X-Session-Key`. The server assigns
-    `id`, `sessionKey`, and `updatedAt`. The request is idempotent for the same editable values.
+    Upserts the single `Preference` row for the browser-generated opaque session key sent in
+    `X-Session-Key`; the server binds the preference to that key. The server assigns `id`,
+    `sessionKey`, and `updatedAt`. The request is idempotent for the same editable values.
   tags: [preferences]
   security:
     - sessionKey: []

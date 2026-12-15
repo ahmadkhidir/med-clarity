@@ -8,9 +8,12 @@ post:
     Accepts a live recording or uploaded audio file after both consents are captured. Enforces
     the 10-minute and 25 MB limits and one of the accepted audio MIME types (NFR-020). Stores
     the audio in the object store, creates a `Recording` with its `objectKey` kept server-side,
-    and moves the `Consultation` to processing when accepted. A recording that fails the speech
-    check or exceeds the duration cap is returned as a `Recording` with `status: rejected` and
-    its `rejectionReason` (FEAT-002, FEAT-003).
+    and moves the `Consultation` to processing when accepted. Content validation failures
+    (speech check failure, duration over ten minutes, unsupported format detected in content)
+    return `201` with a `Recording` whose `status` is `rejected` and whose `rejectionReason`
+    records why. Transport or schema failures (size over 25 MB, rejected media type, missing or
+    invalid fields) return `413`, `415`, or `422` without creating a `Recording` (FEAT-002,
+    FEAT-003).
   tags: [recording]
   security:
     - signedLink: []

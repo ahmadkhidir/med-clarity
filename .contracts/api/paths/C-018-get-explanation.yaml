@@ -5,12 +5,14 @@ get:
   operationId: getExplanation
   summary: Read a grounded explanation with statements and citations.
   description: |
-    Returns the `Explanation` for the requested language, with its `ExplanationStatement`
-    records in section order (condition, tests, medicines, follow_up, warning_signs) and
-    position ascending, each carrying its `ExplanationCitation` records. Every statement carries
-    at least one citation; unsupported statements are omitted and an uncovered section is
-    returned with no statements (FEAT-005). When `language` is omitted, the consultation's
-    source-language explanation is returned.
+    Returns the `Explanation` for the requested language, including its `status` (`pending`,
+    `ready`, or `failed`), with its `ExplanationStatement` records in section order (condition,
+    tests, medicines, follow_up, warning_signs) and position ascending, each carrying its
+    `ExplanationCitation` records. Every statement carries at least one citation; unsupported
+    statements are omitted and an uncovered section is returned with no statements (FEAT-005).
+    The initial explanation version is stored in `en-NG`; other language versions are created on
+    request and preserve citation identifiers and doses. When `language` is omitted, the initial
+    `en-NG` version is returned.
   tags: [explanation]
   security:
     - signedLink: []
@@ -21,7 +23,7 @@ get:
     - name: language
       in: query
       required: false
-      description: Language version of the explanation to return; omitted returns the source-language version.
+      description: Language version of the explanation to return; omitted returns the initial en-NG version.
       schema:
         $ref: '../../schemas/Explanation.json#/properties/language'
   responses:
@@ -71,7 +73,7 @@ get:
           schema:
             $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     '409':
-      description: Explanation is not ready or generation failed and requires retry.
+      description: Explanation status is pending or failed; a failed generation can be retried with C-020 and the response carries a retryable hint.
       content:
         application/json:
           schema:

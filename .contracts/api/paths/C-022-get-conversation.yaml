@@ -6,8 +6,11 @@ get:
   summary: Read the consultation follow-up conversation.
   description: |
     Returns the consultation's `Message` records ordered by `createdAt` ascending, each with its
-    `MessageCitation` records; patient questions have no citations. Escalation and emergency
-    replies are carried as messages with their corresponding `kind` (FEAT-006, FEAT-009).
+    `MessageCitation` records; patient questions have no citations. Agent replies carry the
+    FEAT-009 `classification`, `reason`, and `nextStep` so escalation and emergency cards remain
+    available in conversation history; patient question messages carry null for all three.
+    Escalation and emergency replies are carried as messages with their corresponding `kind`
+    (FEAT-006, FEAT-009).
   tags: [messages]
   security:
     - signedLink: []
@@ -31,7 +34,7 @@ get:
                 items:
                   type: object
                   additionalProperties: false
-                  required: [id, consultationId, role, kind, text, language, createdAt, citations]
+                  required: [id, consultationId, role, kind, text, language, classification, reason, nextStep, createdAt, citations]
                   properties:
                     id:
                       $ref: '../../schemas/Message.json#/properties/id'
@@ -45,6 +48,12 @@ get:
                       $ref: '../../schemas/Message.json#/properties/text'
                     language:
                       $ref: '../../schemas/Message.json#/properties/language'
+                    classification:
+                      $ref: '../../schemas/Message.json#/properties/classification'
+                    reason:
+                      $ref: '../../schemas/Message.json#/properties/reason'
+                    nextStep:
+                      $ref: '../../schemas/Message.json#/properties/nextStep'
                     createdAt:
                       $ref: '../../schemas/Message.json#/properties/createdAt'
                     citations:
