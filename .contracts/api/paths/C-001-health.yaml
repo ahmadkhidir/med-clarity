@@ -1,6 +1,6 @@
 get:
   x-contract-id: C-001
-  x-contract-status: frozen
+  x-contract-status: frozen-revision-1
   x-contract-entities: []
   operationId: getHealth
   summary: Report API gateway health.
@@ -9,6 +9,8 @@ get:
     It returns no consultation or personal data.
   tags: [health]
   security: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
   responses:
     '200':
       description: API gateway is reachable and serving requests.

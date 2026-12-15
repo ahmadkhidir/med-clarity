@@ -30,7 +30,7 @@ infra/             Container, environment, and deployment configuration
 ## Development
 
 Requirements: Node.js 24.20 with pnpm 9.15.9, Python 3.14 with uv, and optionally Docker for the local
-PostgreSQL 17 and MinIO stack.
+PostgreSQL 17 and MinIO-compatible S3 stack.
 
 ### Quick start
 
@@ -67,16 +67,15 @@ the raw commands are listed below.
 | Evaluation harness lint | `uv run --directory eval ruff check .` | `eval-lint` |
 | Contract lint | `pnpm --package=@redocly/cli dlx redocly lint .contracts/api/openapi.yaml` | `contracts-lint` |
 
-The root workspace also wires aggregate `lint` and `test` scripts and matching Make targets. Client,
-server, and evaluation source trees are added by the remaining Phase 0 tasks, so the application
-commands become available as those areas land.
+The root workspace also wires aggregate `lint` and `test` scripts and matching Make targets.
 
 Agent rules live in [`AGENTS.md`](AGENTS.md); read the nearest file at or above the paths you change.
 
 ## Status
 
-Phase 0 (Foundation) is in progress: the workspace manifests, pinned toolchains, lockfiles, command
-wiring, and environment template are in place. Product features are not implemented yet.
+Phase 0 (Foundation & Tooling) is complete: workspace manifests, pinned toolchains, client and server
+foundations, design tokens, data and storage baseline, evaluation harness, CI, containers, and
+deployment manifests are in place. Product features are not implemented yet.
 
 ## License
 

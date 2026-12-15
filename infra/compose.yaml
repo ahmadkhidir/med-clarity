@@ -21,7 +21,11 @@ services:
       - ./init/lib/database-url.sh:/usr/local/lib/medclarity/database-url.sh:ro
       - ../.env.example:/etc/medclarity/.env.example:ro
     healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "5432"]
+      test:
+        [
+          "CMD-SHELL",
+          ". /usr/local/lib/medclarity/env.sh; . /usr/local/lib/medclarity/database-url.sh; load_env_example_defaults; parse_database_url; pg_isready -h 127.0.0.1 -p 5432 -U \"$$MEDCLARITY_DB_USER\" -d postgres",
+        ]
       interval: 5s
       timeout: 5s
       retries: 12
