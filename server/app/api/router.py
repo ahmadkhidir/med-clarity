@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from app.api.consent import router as consent_router
+from app.api.consultations import router as consultations_router
 from app.api.health import router as health_router
 
 api_router = APIRouter()
 api_router.include_router(health_router)
+api_router.include_router(consultations_router)
+api_router.include_router(consent_router)
