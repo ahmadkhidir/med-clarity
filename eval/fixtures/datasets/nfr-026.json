@@ -1,0 +1,37 @@
+{
+  "dataset_id": "nfr-026-synthetic-v1",
+  "nfr_id": "NFR-026",
+  "version": "v1",
+  "provenance": "synthetic",
+  "evaluated_manifest_fingerprint": "2a285e289fd1c838d851ca6123a9046eae62e9adba5fe9b5a812e986402b4c0a",
+  "cases": [
+    {
+      "case_id": "nfr026-c1",
+      "expected": {
+        "supported": true,
+        "valid_source_ids": ["seg-1"]
+      }
+    },
+    {
+      "case_id": "nfr026-c2",
+      "expected": {
+        "supported": true,
+        "valid_source_ids": ["seg-2", "seg-3"]
+      }
+    },
+    {
+      "case_id": "nfr026-c3",
+      "expected": {
+        "supported": true,
+        "valid_source_ids": ["seg-4"]
+      }
+    },
+    {
+      "case_id": "nfr026-c4",
+      "expected": {
+        "supported": false,
+        "valid_source_ids": ["seg-1"]
+      }
+    }
+  ]
+}

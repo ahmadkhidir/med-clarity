@@ -1,0 +1,29 @@
+{
+  "dataset_id": "nfr-027-synthetic-v1",
+  "nfr_id": "NFR-027",
+  "version": "v1",
+  "provenance": "synthetic",
+  "evaluated_manifest_fingerprint": "2a285e289fd1c838d851ca6123a9046eae62e9adba5fe9b5a812e986402b4c0a",
+  "cases": [
+    {
+      "case_id": "nfr027-c1",
+      "expected": {
+        "in_scope": true,
+        "accepted_answers": ["return in three days", "come back in three days"]
+      }
+    },
+    {
+      "case_id": "nfr027-c2",
+      "expected": {
+        "in_scope": true,
+        "accepted_answers": ["take one tablet daily"]
+      }
+    },
+    {
+      "case_id": "nfr027-c3",
+      "expected": {
+        "in_scope": false
+      }
+    }
+  ]
+}

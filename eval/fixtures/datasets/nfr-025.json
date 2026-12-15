@@ -1,0 +1,33 @@
+{
+  "dataset_id": "nfr-025-synthetic-v1",
+  "nfr_id": "NFR-025",
+  "version": "v1",
+  "provenance": "synthetic",
+  "evaluated_manifest_fingerprint": "2a285e289fd1c838d851ca6123a9046eae62e9adba5fe9b5a812e986402b4c0a",
+  "cases": [
+    {
+      "case_id": "nfr025-c1",
+      "expected": {
+        "fields": {
+          "medicine": ["medicine alpha"],
+          "dose": ["two tablets"],
+          "frequency": ["twice daily"],
+          "follow_up": ["return in three days"],
+          "warning_signs": ["fever", "vomiting"]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-c2",
+      "expected": {
+        "fields": {
+          "medicine": ["medicine beta"],
+          "dose": ["one tablet"],
+          "frequency": ["once daily"],
+          "follow_up": ["return in one week"],
+          "warning_signs": ["rash"]
+        }
+      }
+    }
+  ]
+}
