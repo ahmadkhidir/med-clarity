@@ -86,7 +86,7 @@ repository. Never copy live state into a file.
 | UI design and QA | Stitch MCP holds the completed MedClarity UI design (project `projects/17458754848807280155`: its Design System and every screen); browser MCP for rendered inspection and diagnostics; Playwright for repeatable browser tests | Stitch MCP; browser MCP; Playwright 1.66 |
 | Client tests | Vitest and Testing Library for logic; Playwright for browser journeys | Vitest 5.1, Testing Library, Playwright 1.66 |
 | Server | Python with FastAPI and Pydantic | Python 3.14, FastAPI 0.168, Pydantic 2 |
-| Server persistence | SQLAlchemy 2 with Alembic migrations | SQLAlchemy 2.14, Alembic 1 |
+| Server persistence | SQLAlchemy 2 with Alembic migrations | SQLAlchemy 2.1, Alembic 1 |
 | Server tests and checks | pytest, httpx, Ruff, mypy | Pinned in `server/pyproject.toml` and `server/uv.lock` |
 | Package management | pnpm for JavaScript and workspace scripts; uv for Python projects | `pnpm` pinned in root `package.json`; `uv` lockfiles for `server/` and `eval/` |
 | Data stores | PostgreSQL 17 for session, medicine reference, append-only audit events, and the transcription job queue; S3-compatible object storage for audio and photos (MinIO locally, managed object storage in production) | PostgreSQL 17; S3 API |
@@ -377,10 +377,10 @@ Phase 0 verifies and wires these commands into the root scripts and CI; keep thi
 | Client logic tests | `pnpm --dir client test` |
 | Client browser tests | `pnpm --dir client test:e2e` |
 | Client lint | `pnpm --dir client lint` |
-| Server dev server | `uv run --project server uvicorn app.main:app --reload` |
-| Server tests | `uv run --project server pytest` |
-| Server lint and type check | `uv run --project server ruff check .` and `uv run --project server mypy app` |
-| Evaluation harness tests | `uv run --project eval pytest` |
+| Server dev server | `uv run --directory server uvicorn app.main:app --reload` |
+| Server tests | `uv run --directory server pytest` |
+| Server lint and type check | `uv run --directory server ruff check .` and `uv run --directory server mypy app` |
+| Evaluation harness tests | `uv run --directory eval pytest` |
 | Contract lint | `pnpm --package=@redocly/cli dlx redocly lint .contracts/api/openapi.yaml` |
 | Entity schema regeneration | `node /home/ahmadkhidir/.agents/skills/vanguard-scaffold/scripts/scaffold.mjs entities --emit` |
 | Local dependency stack | `docker compose -f infra/compose.yaml up` |
