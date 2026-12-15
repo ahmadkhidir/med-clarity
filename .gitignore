@@ -1,0 +1,40 @@
+# Dependencies and package-manager state
+node_modules/
+.pnpm-store/
+.venv/
+server/.venv/
+eval/.venv/
+
+# JavaScript build, test, and cache output
+client/.next/
+client/out/
+client/coverage/
+client/test-results/
+client/playwright-report/
+client/blob-report/
+client/playwright/.cache/
+.turbo/
+*.tsbuildinfo
+
+# Python build, test, and cache output
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+dist/
+build/
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Editor and OS files
+.DS_Store
+.idea/
+.vscode/

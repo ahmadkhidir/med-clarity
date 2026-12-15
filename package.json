@@ -1,0 +1,28 @@
+{
+  "name": "medclarity",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MedClarity workspace: consented consultation recording and plain-language explanations",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=24.20.0 <25",
+    "pnpm": "9.15.9"
+  },
+  "scripts": {
+    "install:all": "pnpm install && uv sync --project server && uv sync --project eval",
+    "client:dev": "pnpm --dir client dev",
+    "client:build": "pnpm --dir client build",
+    "client:lint": "pnpm --dir client lint",
+    "client:test": "pnpm --dir client test",
+    "client:test:e2e": "pnpm --dir client test:e2e",
+    "server:dev": "uv run --directory server uvicorn app.main:app --reload",
+    "server:lint": "uv run --directory server ruff check .",
+    "server:type": "uv run --directory server mypy app",
+    "server:test": "uv run --directory server pytest",
+    "eval:test": "uv run --directory eval pytest",
+    "eval:lint": "uv run --directory eval ruff check .",
+    "contracts:lint": "pnpm --package=@redocly/cli dlx redocly lint .contracts/api/openapi.yaml",
+    "lint": "pnpm run client:lint && pnpm run server:lint && pnpm run eval:lint && pnpm run contracts:lint",
+    "test": "pnpm run client:test && pnpm run server:test && pnpm run eval:test"
+  }
+}

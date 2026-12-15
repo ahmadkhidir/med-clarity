@@ -27,15 +27,56 @@ infra/             Container, environment, and deployment configuration
 .decisions/        Architecture decision records
 ```
 
-The repository is greenfield: application folders and toolchains are created in Phase 0 (Foundation).
-
 ## Development
 
-Agent rules live in [`AGENTS.md`](AGENTS.md); read the nearest file at or above the paths you change. The build order starts with Phase 0 (Foundation & Tooling), which creates the manifests, verifies the toolchains and commands, adds CI, and initializes Git and GitHub.
+Requirements: Node.js 24.20 with pnpm 9.15.9, Python 3.14 with uv, and optionally Docker for the local
+PostgreSQL 17 and MinIO stack.
+
+### Quick start
+
+Install the JavaScript workspace and both Python environments:
+
+```sh
+pnpm install
+uv sync --project server
+uv sync --project eval
+```
+
+The same sequence is available as `make install` (or `pnpm run install:all`). Copy `.env.example` to a
+local `.env` and fill in local values; `.env` is ignored by Git.
+
+### Commands
+
+Each command is available as a root script (`pnpm run <script>`) and mirrored by a `make` target
+(`make <target>`, such as `make client-dev` and `make server-test`). Run them from the repository root;
+the raw commands are listed below.
+
+| Task | Command | Make target |
+|---|---|---|
+| Install and sync | `pnpm install && uv sync --project server && uv sync --project eval` | `install` |
+| Client dev server | `pnpm --dir client dev` | `client-dev` |
+| Client production build | `pnpm --dir client build` | `client-build` |
+| Client lint | `pnpm --dir client lint` | `client-lint` |
+| Client logic tests | `pnpm --dir client test` | `client-test` |
+| Client browser tests | `pnpm --dir client test:e2e` | `client-test-e2e` |
+| Server dev server | `uv run --directory server uvicorn app.main:app --reload` | `server-dev` |
+| Server lint | `uv run --directory server ruff check .` | `server-lint` |
+| Server type check | `uv run --directory server mypy app` | `server-type` |
+| Server tests | `uv run --directory server pytest` | `server-test` |
+| Evaluation harness tests | `uv run --directory eval pytest` | `eval-test` |
+| Evaluation harness lint | `uv run --directory eval ruff check .` | `eval-lint` |
+| Contract lint | `pnpm --package=@redocly/cli dlx redocly lint .contracts/api/openapi.yaml` | `contracts-lint` |
+
+The root workspace also wires aggregate `lint` and `test` scripts and matching Make targets. Client,
+server, and evaluation source trees are added by the remaining Phase 0 tasks, so the application
+commands become available as those areas land.
+
+Agent rules live in [`AGENTS.md`](AGENTS.md); read the nearest file at or above the paths you change.
 
 ## Status
 
-Pre-implementation: the specification and coordination scaffold are in place. Phase 0 has not been executed and no product code exists yet.
+Phase 0 (Foundation) is in progress: the workspace manifests, pinned toolchains, lockfiles, command
+wiring, and environment template are in place. Product features are not implemented yet.
 
 ## License
 
