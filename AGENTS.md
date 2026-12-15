@@ -131,12 +131,12 @@ Every task is exactly one class:
 ## Build workflow
 
 1. **Read the specification.** Resolve the `## Specification Map` and read the documents it names at
-   plan level: scope, users, behavior, design, roadmap, architecture, data, interfaces, quality,
-   risks, and any other purpose the map declares. The docs are the authority; recall is not.
-2. **Adopt the roadmap.** Take the phases of the roadmap document the map names, in their order, as
-   the build order. Do not re-sequence or re-group them. If the map names no roadmap or it is silent
-   on order, raise a doc gap.
-3. **Phase 0: Foundation.** Before any roadmap feature phase is implemented, Phase 0 (Foundation) must
+   plan level: scope, users, behavior, design, architecture, data, interfaces, quality, risks, and
+   any other purpose the map declares. The docs are the authority; recall is not.
+2. **Adopt the feature order.** There is no roadmap document; features are delivered one at a time
+   in priority and dependency order from `docs/MedClarity/features.md` (P0 before P1), unless the
+   user directs a different next feature. Do not bundle unrelated features into one phase.
+3. **Phase 0: Foundation.** Before any feature phase is implemented, Phase 0 (Foundation) must
    be drafted, executed, and verified. Foundation sets up:
    - Root pnpm workspace manifest (`package.json`), `pnpm-workspace.yaml`, and `pnpm-lock.yaml`; `client/package.json`;
      `server/pyproject.toml` with `server/uv.lock`; `eval/pyproject.toml` with `eval/uv.lock`; container and
@@ -155,12 +155,12 @@ Every task is exactly one class:
      `docs/MedClarity/nfr.md`: health check endpoint, structured logging with correlation IDs, PostgreSQL connection
      and Alembic migration harness, object-store adapter, and append-only audit store;
    - Foundational assets: generate on disk every pending core brand asset defined in `.assets/ASSETS.md`;
-   Roadmap feature phases (Phase 1..N) are strictly blocked by Phase 0.
+   Feature phases (Phase 1..N) are strictly blocked by Phase 0.
 4. **Confirm frozen contracts.** When interfaces exist, verify that every `.contracts/` file a task cites
    is `frozen` before feature tasks dispatch. Any interface modification requires an approved
    `change-request` issue.
-5. **Draft the dispatch plan.** One phase issue for Phase 0 (Foundation) and one phase issue per roadmap
-   phase from the phase template, each parented with child task issues from the task template.
+5. **Draft the dispatch plan.** One phase issue per feature phase from the phase template, each
+   parented with child task issues from the task template. Phase 0 (Foundation) is closed.
    - **Declare the Phase Specification Slice:** In each phase issue, record the complete slice the
      phase delivers, using the purposes the specification map declares: behavior, design, screens,
      data, interfaces, analytics, quality, monetization, and any other purpose the phase covers. Cite

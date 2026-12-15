@@ -1,12 +1,12 @@
 ---
 name: Phase
-about: One roadmap phase and its gate
+about: One feature phase and its gate
 title: ""
 labels: "phase"
 assignees: ""
 ---
 
-Roadmap phase:
+Feature phase:
 Target:
 
 ## Outcome
