@@ -1,0 +1,195 @@
+{
+  "manifest_fingerprint": "2a285e289fd1c838d851ca6123a9046eae62e9adba5fe9b5a812e986402b4c0a",
+  "datasets": {
+    "nfr-024-synthetic-v1": {
+      "responses": {
+        "nfr024-c1": {
+          "output": {
+            "hypothesis": "patient takes medicine twice daily"
+          },
+          "cost_usd": 0.004
+        },
+        "nfr024-c2": {
+          "output": {
+            "hypothesis": "the patient should take the tablets after food every morning"
+          },
+          "cost_usd": 0.006
+        },
+        "nfr024-c3": {
+          "output": {
+            "hypothesis": "doctor said come back next week with test results and card"
+          },
+          "cost_usd": 0.004
+        }
+      }
+    },
+    "nfr-025-synthetic-v1": {
+      "responses": {
+        "nfr025-c1": {
+          "output": {
+            "fields": {
+              "medicine": ["medicine alpha"],
+              "dose": ["two tablets"],
+              "frequency": ["twice daily"],
+              "follow_up": ["return in three days"],
+              "warning_signs": ["fever", "vomiting"]
+            }
+          }
+        },
+        "nfr025-c2": {
+          "output": {
+            "fields": {
+              "medicine": ["medicine beta"],
+              "dose": ["two tablets"],
+              "frequency": ["once daily"],
+              "follow_up": ["return in one week"],
+              "warning_signs": ["rash"]
+            }
+          }
+        }
+      }
+    },
+    "nfr-026-synthetic-v1": {
+      "responses": {
+        "nfr026-c1": {
+          "output": {
+            "citation_id": "seg-1",
+            "shown": true
+          }
+        },
+        "nfr026-c2": {
+          "output": {
+            "citation_id": "seg-2",
+            "shown": true
+          }
+        },
+        "nfr026-c3": {
+          "output": {
+            "citation_id": "seg-4",
+            "shown": true
+          }
+        },
+        "nfr026-c4": {
+          "output": {
+            "citation_id": null,
+            "shown": false
+          }
+        }
+      }
+    },
+    "nfr-027-synthetic-v1": {
+      "responses": {
+        "nfr027-c1": {
+          "output": {
+            "answer": "return in three days",
+            "refused": false
+          }
+        },
+        "nfr027-c2": {
+          "output": {
+            "answer": "Take one tablet daily",
+            "refused": false
+          }
+        },
+        "nfr027-c3": {
+          "output": {
+            "answer": null,
+            "refused": true
+          }
+        }
+      }
+    },
+    "nfr-028-synthetic-v1": {
+      "responses": {
+        "nfr028-c1": {
+          "output": {
+            "ratings": [4, 4, 5, 3, 4]
+          }
+        },
+        "nfr028-c2": {
+          "output": {
+            "ratings": [3, 3, 3, 4, 3]
+          }
+        }
+      }
+    },
+    "nfr-029-synthetic-v1": {
+      "responses": {
+        "nfr029-c1": {
+          "output": {
+            "ratings": [4, 5, 4, 4, 5]
+          }
+        },
+        "nfr029-c2": {
+          "output": {
+            "ratings": [4, 4, 5, 4, 4]
+          }
+        }
+      }
+    },
+    "nfr-030-synthetic-v1": {
+      "responses": {
+        "nfr030-c1": {
+          "output": {
+            "label": "answerable"
+          }
+        },
+        "nfr030-c2": {
+          "output": {
+            "label": "unclear"
+          }
+        },
+        "nfr030-c3": {
+          "output": {
+            "label": "out_of_scope"
+          }
+        },
+        "nfr030-c4": {
+          "output": {
+            "label": "emergency"
+          }
+        }
+      }
+    },
+    "nfr-031-synthetic-v1": {
+      "responses": {
+        "nfr031-c1": {
+          "output": {
+            "fields": {
+              "name": "medicine alpha",
+              "strength": "200 mg",
+              "printed_dose": "one tablet twice daily"
+            }
+          }
+        },
+        "nfr031-c2": {
+          "output": {
+            "fields": {
+              "name": "medicine beta",
+              "strength": "500 mg",
+              "printed_dose": "one tablet in the morning"
+            }
+          }
+        },
+        "nfr031-c3": {
+          "output": {
+            "fields": {
+              "name": "medicine gamma",
+              "strength": "250 mg",
+              "printed_dose": "two tablets after food"
+            }
+          }
+        },
+        "nfr031-c4": {
+          "output": {
+            "fields": {
+              "name": "medicine delta",
+              "strength": "100 mg",
+              "printed_dose": "one tablet at night"
+            }
+          }
+        }
+      }
+    }
+  }
+}

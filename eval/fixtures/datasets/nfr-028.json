@@ -1,0 +1,21 @@
+{
+  "dataset_id": "nfr-028-synthetic-v1",
+  "nfr_id": "NFR-028",
+  "version": "v1",
+  "provenance": "synthetic",
+  "evaluated_manifest_fingerprint": "2a285e289fd1c838d851ca6123a9046eae62e9adba5fe9b5a812e986402b4c0a",
+  "cases": [
+    {
+      "case_id": "nfr028-c1",
+      "expected": {
+        "language": "pidgin"
+      }
+    },
+    {
+      "case_id": "nfr028-c2",
+      "expected": {
+        "language": "igbo"
+      }
+    }
+  ]
+}

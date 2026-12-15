@@ -1,0 +1,49 @@
+{
+  "dataset_id": "nfr-031-synthetic-v1",
+  "nfr_id": "NFR-031",
+  "version": "v1",
+  "provenance": "synthetic",
+  "evaluated_manifest_fingerprint": "2a285e289fd1c838d851ca6123a9046eae62e9adba5fe9b5a812e986402b4c0a",
+  "cases": [
+    {
+      "case_id": "nfr031-c1",
+      "expected": {
+        "fields": {
+          "name": "medicine alpha",
+          "strength": "200 mg",
+          "printed_dose": "one tablet twice daily"
+        }
+      }
+    },
+    {
+      "case_id": "nfr031-c2",
+      "expected": {
+        "fields": {
+          "name": "medicine beta",
+          "strength": "500 mg",
+          "printed_dose": "one tablet in the morning"
+        }
+      }
+    },
+    {
+      "case_id": "nfr031-c3",
+      "expected": {
+        "fields": {
+          "name": "medicine gamma",
+          "strength": "250 mg",
+          "printed_dose": "two tablets after food"
+        }
+      }
+    },
+    {
+      "case_id": "nfr031-c4",
+      "expected": {
+        "fields": {
+          "name": "medicine delta",
+          "strength": "100 mg",
+          "printed_dose": "two tablets at night"
+        }
+      }
+    }
+  ]
+}

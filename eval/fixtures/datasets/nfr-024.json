@@ -1,0 +1,30 @@
+{
+  "dataset_id": "nfr-024-synthetic-v1",
+  "nfr_id": "NFR-024",
+  "version": "v1",
+  "provenance": "synthetic",
+  "evaluated_manifest_fingerprint": "2a285e289fd1c838d851ca6123a9046eae62e9adba5fe9b5a812e986402b4c0a",
+  "cases": [
+    {
+      "case_id": "nfr024-c1",
+      "billing_units": 1.0,
+      "expected": {
+        "reference": "patient take medicine twice daily"
+      }
+    },
+    {
+      "case_id": "nfr024-c2",
+      "billing_units": 1.5,
+      "expected": {
+        "reference": "the patient should take the tablets after food every morning"
+      }
+    },
+    {
+      "case_id": "nfr024-c3",
+      "billing_units": 1.0,
+      "expected": {
+        "reference": "doctor said come back next week with the test result and card"
+      }
+    }
+  ]
+}

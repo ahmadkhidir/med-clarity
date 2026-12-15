@@ -1,0 +1,47 @@
+{
+  "manifest_version": "2026.12-phase0",
+  "policy_version": "2026.12-phase0",
+  "prompt_versions": {
+    "extraction": "v1",
+    "explanation": "v1",
+    "follow_up": "v1",
+    "photo": "v1",
+    "translation": "v1"
+  },
+  "schema_versions": {
+    "answer": "v1",
+    "explanation": "v1",
+    "photo_fields": "v1",
+    "visit_summary": "v1"
+  },
+  "model_pins": {
+    "asr": {
+      "provider": "synthetic-asr",
+      "model_id": "asr-fixture-v1",
+      "model_version": "2026-12-01",
+      "decoding": {
+        "language": "en",
+        "temperature": 0.0
+      }
+    },
+    "llm": {
+      "provider": "synthetic-llm",
+      "model_id": "llm-fixture-v1",
+      "model_version": "2026-12-01",
+      "decoding": {
+        "max_tokens": 1024,
+        "temperature": 0.0,
+        "top_p": 1.0
+      }
+    },
+    "tts": {
+      "provider": "synthetic-tts",
+      "model_id": "tts-fixture-v1",
+      "model_version": "2026-12-01",
+      "decoding": {
+        "voice": "synthetic-voice",
+        "sample_rate": 24000
+      }
+    }
+  }
+}
