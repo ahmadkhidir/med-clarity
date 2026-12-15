@@ -1,0 +1,357 @@
+import type {
+  CaptureClinicianConsentInput,
+  ClinicianConsentMethod,
+  ConsentRecord,
+  ConsultationAuth,
+  GetConsentResponse,
+  StartConsultationResponse,
+} from './types';
+
+/**
+ * Typed HTTP client for the frozen MedClarity contracts used by the consent flow.
+ *
+ * Anchors: C-004, C-008, C-009, C-010, C-011, FEAT-001, NFR-015, NFR-021.
+ */
+
+export const DEFAULT_API_BASE_URL = 'http://localhost:8000';
+
+export type ApiErrorKind = 'http' | 'network' | 'invalid-response';
+
+export interface ApiErrorInit {
+  kind: ApiErrorKind;
+  message: string;
+  status?: number | null;
+  code?: string | null;
+  correlationId?: string | null;
+  retryable?: boolean;
+}
+
+export class ApiError extends Error {
+  readonly kind: ApiErrorKind;
+  readonly status: number | null;
+  readonly code: string | null;
+  readonly correlationId: string | null;
+  readonly retryable: boolean;
+
+  constructor(init: ApiErrorInit) {
+    super(init.message);
+    this.name = 'ApiError';
+    this.kind = init.kind;
+    this.status = init.status ?? null;
+    this.code = init.code ?? null;
+    this.correlationId = init.correlationId ?? null;
+    this.retryable = init.retryable ?? false;
+  }
+}
+
+export interface RequestOptions {
+  signal?: AbortSignal;
+}
+
+export interface GetConsentOptions extends RequestOptions {
+  auth: ConsultationAuth;
+}
+
+export interface MedClarityApiClientOptions {
+  baseUrl?: string;
+  fetchImpl?: typeof fetch;
+  createCorrelationId?: () => string;
+}
+
+export interface MedClarityApi {
+  startConsultation(sessionKey: string, options?: RequestOptions): Promise<StartConsultationResponse>;
+  getConsent(
+    consultationId: string,
+    options: GetConsentOptions,
+  ): Promise<GetConsentResponse>;
+  capturePatientConsent(
+    consultationId: string,
+    auth: ConsultationAuth,
+    options?: RequestOptions,
+  ): Promise<ConsentRecord>;
+  captureClinicianConsent(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: CaptureClinicianConsentInput,
+    options?: RequestOptions,
+  ): Promise<ConsentRecord>;
+  revokeConsent(
+    consultationId: string,
+    auth: ConsultationAuth,
+    options?: RequestOptions,
+  ): Promise<ConsentRecord>;
+}
+
+function normalizeBaseUrl(baseUrl: string): string {
+  return baseUrl.replace(/\/+$/, '');
+}
+
+function createCorrelationId(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  return `corr-${Date.now().toString(36)}`;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isConsentRecord(value: unknown): value is ConsentRecord {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.consultationId === 'string' &&
+    typeof value.patientConsented === 'boolean' &&
+    typeof value.clinicianConsented === 'boolean' &&
+    (value.patientConsentedAt === null || typeof value.patientConsentedAt === 'string') &&
+    (value.clinicianConsentedAt === null || typeof value.clinicianConsentedAt === 'string') &&
+    (value.consentMethod === 'screen' ||
+      value.consentMethod === 'spoken' ||
+      value.consentMethod === 'mixed') &&
+    (value.declinedAt === null || typeof value.declinedAt === 'string') &&
+    (value.revokedAt === null || typeof value.revokedAt === 'string') &&
+    typeof value.createdAt === 'string'
+  );
+}
+
+function invalidResponse(message: string): ApiError {
+  return new ApiError({
+    kind: 'invalid-response',
+    message,
+    retryable: true,
+  });
+}
+
+function parseConsentRecord(value: unknown): ConsentRecord {
+  if (!isConsentRecord(value)) {
+    throw invalidResponse('The consent response did not match the contract.');
+  }
+  return value;
+}
+
+function parseStartResponse(value: unknown): StartConsultationResponse {
+  if (!isRecord(value) || !isRecord(value.consultation) || typeof value.accessToken !== 'string') {
+    throw invalidResponse('The consultation start response did not match the contract.');
+  }
+  const consultation = value.consultation;
+  if (
+    typeof consultation.id !== 'string' ||
+    typeof consultation.status !== 'string' ||
+    typeof consultation.createdAt !== 'string' ||
+    typeof consultation.updatedAt !== 'string' ||
+    typeof consultation.retentionExpiresAt !== 'string'
+  ) {
+    throw invalidResponse('The consultation start response did not match the contract.');
+  }
+  return value as unknown as StartConsultationResponse;
+}
+
+function parseGetConsentResponse(value: unknown): GetConsentResponse {
+  if (!isRecord(value) || !('consent' in value)) {
+    throw invalidResponse('The consent response did not match the contract.');
+  }
+  if (value.consent === null) return { consent: null };
+  return { consent: parseConsentRecord(value.consent) };
+}
+
+function errorEnvelopeFrom(value: unknown): {
+  code: string | null;
+  message: string | null;
+  correlationId: string | null;
+  retryable: boolean | null;
+} {
+  if (!isRecord(value) || !isRecord(value.error)) {
+    return { code: null, message: null, correlationId: null, retryable: null };
+  }
+  const error = value.error;
+  return {
+    code: typeof error.code === 'string' ? error.code : null,
+    message: typeof error.message === 'string' ? error.message : null,
+    correlationId: typeof error.correlationId === 'string' ? error.correlationId : null,
+    retryable: typeof error.retryable === 'boolean' ? error.retryable : null,
+  };
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  try {
+    const text = await response.text();
+    if (!text) return null;
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function defaultHttpMessage(status: number): string {
+  if (status === 401) return 'This consultation session is not valid anymore.';
+  if (status === 404) return 'This consultation could not be found.';
+  if (status === 409) return 'This consent can no longer be changed.';
+  if (status === 410) return 'This consultation link has expired.';
+  if (status === 429) return 'Too many requests. Please try again shortly.';
+  return 'The server could not complete the request. Please try again.';
+}
+
+function toHttpError(status: number, body: unknown): ApiError {
+  const envelope = errorEnvelopeFrom(body);
+  const retryable =
+    envelope.retryable ?? (status === 429 || status >= 500);
+  return new ApiError({
+    kind: 'http',
+    status,
+    code: envelope.code,
+    correlationId: envelope.correlationId,
+    message: envelope.message ?? defaultHttpMessage(status),
+    retryable,
+  });
+}
+
+export class MedClarityApiClient implements MedClarityApi {
+  private readonly baseUrl: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly createCorrelationId: () => string;
+
+  constructor(options: MedClarityApiClientOptions = {}) {
+    this.baseUrl = normalizeBaseUrl(
+      options.baseUrl ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_API_BASE_URL,
+    );
+    this.fetchImpl = options.fetchImpl ?? ((...args) => fetch(...args));
+    this.createCorrelationId = options.createCorrelationId ?? createCorrelationId;
+  }
+
+  private baseHeaders(): Record<string, string> {
+    return { 'X-Correlation-ID': this.createCorrelationId() };
+  }
+
+  private consultationHeaders(auth: ConsultationAuth): Record<string, string> {
+    const headers: Record<string, string> = {
+      ...this.baseHeaders(),
+      Authorization: `Bearer ${auth.accessToken}`,
+    };
+    if (auth.sessionKey) {
+      headers['X-Session-Key'] = auth.sessionKey;
+    }
+    return headers;
+  }
+
+  private async send(
+    path: string,
+    init: RequestInit,
+    signal?: AbortSignal,
+  ): Promise<{ status: number; ok: boolean; body: unknown }> {
+    let response: Response;
+    try {
+      response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+        ...init,
+        signal,
+      });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        throw error;
+      }
+      throw new ApiError({
+        kind: 'network',
+        message: 'The network request failed.',
+        retryable: true,
+      });
+    }
+    const body = await readJson(response);
+    return { status: response.status, ok: response.ok, body };
+  }
+
+  async startConsultation(
+    sessionKey: string,
+    options: RequestOptions = {},
+  ): Promise<StartConsultationResponse> {
+    const result = await this.send(
+      '/consultations/start',
+      {
+        method: 'POST',
+        headers: {
+          ...this.baseHeaders(),
+          'X-Session-Key': sessionKey,
+        },
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseStartResponse(result.body);
+  }
+
+  async getConsent(
+    consultationId: string,
+    options: GetConsentOptions,
+  ): Promise<GetConsentResponse> {
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/consent`,
+      {
+        method: 'GET',
+        headers: this.consultationHeaders(options.auth),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseGetConsentResponse(result.body);
+  }
+
+  async capturePatientConsent(
+    consultationId: string,
+    auth: ConsultationAuth,
+    options: RequestOptions = {},
+  ): Promise<ConsentRecord> {
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/consent/patient`,
+      {
+        method: 'POST',
+        headers: this.consultationHeaders(auth),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseConsentRecord(result.body);
+  }
+
+  async captureClinicianConsent(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: CaptureClinicianConsentInput,
+    options: RequestOptions = {},
+  ): Promise<ConsentRecord> {
+    const method: ClinicianConsentMethod = input.method;
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/consent/clinician`,
+      {
+        method: 'POST',
+        headers: {
+          ...this.consultationHeaders(auth),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ approved: input.approved, method }),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseConsentRecord(result.body);
+  }
+
+  async revokeConsent(
+    consultationId: string,
+    auth: ConsultationAuth,
+    options: RequestOptions = {},
+  ): Promise<ConsentRecord> {
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/consent/revoke`,
+      {
+        method: 'POST',
+        headers: this.consultationHeaders(auth),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseConsentRecord(result.body);
+  }
+}
+
+export function createApiClient(options?: MedClarityApiClientOptions): MedClarityApiClient {
+  return new MedClarityApiClient(options);
+}
