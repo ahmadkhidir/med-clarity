@@ -1,0 +1,32 @@
+"""SQLAlchemy models for all 17 entities in `docs/MedClarity/schema.md`."""
+
+from __future__ import annotations
+
+from app.models.audit import AuditEvent
+from app.models.consultation import AccessLink, ConsentRecord, Consultation
+from app.models.conversation import Message, MessageCitation
+from app.models.explanation import Explanation, ExplanationCitation, ExplanationStatement
+from app.models.medicine import MedicineCheck, MedicineReference
+from app.models.preference import Preference
+from app.models.recording import Recording, TranscriptSegment
+from app.models.summary import SummaryItem, SummarySource, VisitSummary
+
+__all__ = [
+    "AccessLink",
+    "AuditEvent",
+    "ConsentRecord",
+    "Consultation",
+    "Explanation",
+    "ExplanationCitation",
+    "ExplanationStatement",
+    "MedicineCheck",
+    "MedicineReference",
+    "Message",
+    "MessageCitation",
+    "Preference",
+    "Recording",
+    "SummaryItem",
+    "SummarySource",
+    "TranscriptSegment",
+    "VisitSummary",
+]
