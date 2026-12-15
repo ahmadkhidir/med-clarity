@@ -1,0 +1,21 @@
+# Data residency and backup exclusions from docs/MedClarity/architecture.md and
+# docs/MedClarity/nfr.md (NFR-018, NFR-035, NFR-037). Audio and prescription-photo objects are
+# never backed up, replicated, or snapshotted; only the session store is backed up, in EU
+# Frankfurt. Retention periods are owned by app.jobs.retention and the specification, not copied
+# into deployment manifests.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: medclarity-data-policy
+  labels:
+    app.kubernetes.io/name: medclarity-data-policy
+    app.kubernetes.io/part-of: medclarity
+  annotations:
+    medclarity.eu/data-residency: eu-frankfurt-1
+data:
+  OBJECT_STORAGE_REGION: eu-frankfurt-1
+  SESSION_STORE_BACKUP_REGION: eu-frankfurt-1
+  BACKUP_EXCLUDED_BUCKETS: medclarity-audio,medclarity-photos
+  AUDIO_BACKUP_ENABLED: "false"
+  PHOTO_BACKUP_ENABLED: "false"
+  SESSION_STORE_BACKUP_ENABLED: "true"

@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: medclarity-development
+  labels:
+    app.kubernetes.io/part-of: medclarity
+    medclarity.eu/environment: development
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    medclarity.eu/purpose: "Build and unit tests"
+    medclarity.eu/data: "Synthetic audio and text, no personal data"
+    medclarity.eu/promotion-gate: "Unit tests and secret scan pass"
+    medclarity.eu/approver: "Engineering lead"

@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: medclarity-production
+  labels:
+    app.kubernetes.io/part-of: medclarity
+    medclarity.eu/environment: production
+    medclarity.eu/region: eu-frankfurt-1
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    medclarity.eu/region: eu-frankfurt-1
+    medclarity.eu/purpose: "30-tester prototype"
+    medclarity.eu/data: "Consented recordings from testers in EU Frankfurt"
+    medclarity.eu/promotion-gate: "Staging sign-off, consent protocol, and spend check"
+    medclarity.eu/approver: "Product lead, Clinical reviewer, and Privacy lead"

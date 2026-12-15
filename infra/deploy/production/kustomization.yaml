@@ -1,0 +1,30 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: medclarity-production
+
+resources:
+  - namespace.yaml
+  - external-secret.yaml
+  - ../base
+
+patches:
+  - target:
+      kind: ConfigMap
+      name: medclarity-config
+    patch: |-
+      - op: add
+        path: /data/APP_ENV
+        value: production
+      - op: replace
+        path: /data/OBJECT_STORAGE_REGION
+        value: eu-frankfurt-1
+  - path: patch-production-region.yaml
+    target:
+      kind: Deployment
+
+images:
+  - name: ghcr.io/ahmadkhidir/medclarity-server
+    newTag: 0.1.0
+  - name: ghcr.io/ahmadkhidir/medclarity-client
+    newTag: 0.1.0

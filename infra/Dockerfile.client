@@ -1,0 +1,63 @@
+# Production image for the Next.js App Router client (NFR-008, NFR-022).
+# Build from the repository root:
+#   docker build -f infra/Dockerfile.client -t medclarity-client .
+# Uses the root pnpm workspace and pnpm-lock.yaml; .assets/brand-mark is mounted from the
+# repository because the client serves ledger assets without copying them into client/.
+
+FROM node:24.20.0-bookworm-slim AS toolchain
+
+ENV PNPM_HOME=/pnpm \
+    PATH="/pnpm:$PATH" \
+    NEXT_TELEMETRY_DISABLED=1
+
+RUN npm install --global pnpm@9.15.9
+
+FROM toolchain AS deps
+
+WORKDIR /workspace
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY client/package.json ./client/package.json
+RUN pnpm install --frozen-lockfile
+
+FROM deps AS builder
+
+COPY .assets/brand-mark ./.assets/brand-mark
+COPY client ./client
+RUN pnpm --dir client build
+
+FROM toolchain AS prod-deps
+
+WORKDIR /workspace
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY client/package.json ./client/package.json
+RUN pnpm install --frozen-lockfile --prod
+
+FROM node:24.20.0-bookworm-slim AS runtime
+
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0
+
+WORKDIR /workspace
+
+COPY --from=prod-deps --chown=1000:1000 /workspace/node_modules ./node_modules
+COPY --from=prod-deps --chown=1000:1000 /workspace/client/node_modules ./client/node_modules
+COPY --from=builder --chown=1000:1000 /workspace/package.json ./package.json
+COPY --from=builder --chown=1000:1000 /workspace/client/.next ./client/.next
+COPY --from=builder --chown=1000:1000 /workspace/client/package.json ./client/package.json
+COPY --from=builder --chown=1000:1000 /workspace/client/next.config.ts ./client/next.config.ts
+COPY --from=builder --chown=1000:1000 /workspace/.assets/brand-mark ./.assets/brand-mark
+
+USER 1000:1000
+
+WORKDIR /workspace/client
+
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["node", "-e", "fetch('http://127.0.0.1:3000/').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"]
+
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0", "-p", "3000"]

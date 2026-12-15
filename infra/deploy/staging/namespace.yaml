@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: medclarity-staging
+  labels:
+    app.kubernetes.io/part-of: medclarity
+    medclarity.eu/environment: staging
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    medclarity.eu/purpose: "Integration tests and model evaluation"
+    medclarity.eu/data: "Synthetic and consented recordings with identifiers removed"
+    medclarity.eu/promotion-gate: "Acceptance criteria, NFR-024 to NFR-042 checks, and security scan pass"
+    medclarity.eu/approver: "Product lead and Clinical reviewer"

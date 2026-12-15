@@ -1,0 +1,16 @@
+# Production pins the single deployment, scheduled jobs, and backups to EU Frankfurt
+# (docs/MedClarity/architecture.md Regions; NFR-035..NFR-042).
+- op: add
+  path: /metadata/annotations
+  value:
+    medclarity.eu/environment: production
+    medclarity.eu/region: eu-frankfurt-1
+- op: replace
+  path: /spec/template/metadata/annotations
+  value:
+    medclarity.eu/environment: production
+    medclarity.eu/data-region: eu-frankfurt-1
+- op: replace
+  path: /spec/template/spec/nodeSelector
+  value:
+    topology.kubernetes.io/region: eu-frankfurt-1
