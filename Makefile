@@ -1,0 +1,67 @@
+.DEFAULT_GOAL := help
+
+.PHONY: help install client-dev client-build client-lint client-test client-test-e2e \
+	server-dev server-lint server-type server-test eval-test eval-lint contracts-lint lint test
+
+help:
+	@printf '%s\n' \
+		'install            Install JavaScript dependencies and sync Python environments' \
+		'client-dev         Start the Next.js dev server' \
+		'client-build       Build the Next.js client for production' \
+		'client-lint        Run client ESLint' \
+		'client-test        Run client Vitest logic tests' \
+		'client-test-e2e    Run Playwright browser tests' \
+		'server-dev         Start the FastAPI dev server' \
+		'server-lint        Run server Ruff checks' \
+		'server-type        Run server mypy type checks' \
+		'server-test        Run server pytest suite' \
+		'eval-test          Run evaluation harness pytest suite' \
+		'eval-lint          Run evaluation harness Ruff checks' \
+		'contracts-lint     Lint the OpenAPI contract' \
+		'lint               Run all linters' \
+		'test               Run client, server, and eval unit tests'
+
+install:
+	pnpm install
+	uv sync --project server
+	uv sync --project eval
+
+client-dev:
+	pnpm --dir client dev
+
+client-build:
+	pnpm --dir client build
+
+client-lint:
+	pnpm --dir client lint
+
+client-test:
+	pnpm --dir client test
+
+client-test-e2e:
+	pnpm --dir client test:e2e
+
+server-dev:
+	uv run --directory server uvicorn app.main:app --reload
+
+server-lint:
+	uv run --directory server ruff check .
+
+server-type:
+	uv run --directory server mypy app
+
+server-test:
+	uv run --directory server pytest
+
+eval-test:
+	uv run --directory eval pytest
+
+eval-lint:
+	uv run --directory eval ruff check .
+
+contracts-lint:
+	pnpm --package=@redocly/cli dlx redocly lint .contracts/api/openapi.yaml
+
+lint: client-lint server-lint eval-lint contracts-lint
+
+test: client-test server-test eval-test

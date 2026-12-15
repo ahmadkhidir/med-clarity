@@ -1,0 +1,43 @@
+[project]
+name = "medclarity-server"
+version = "0.1.0"
+description = "MedClarity FastAPI monolith: API gateway, consent, orchestration, model services, and persistence"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "fastapi>=0.168,<0.169",
+    "pydantic>=2,<3",
+    "pydantic-settings>=2,<3",
+    # SQLAlchemy 2.14 in the specification has no published release; use the 2.1 series.
+    "sqlalchemy>=2.1,<2.2",
+    "alembic>=1,<2",
+    "psycopg[binary]>=3,<4",
+    "uvicorn[standard]>=0.57,<0.58",
+    "boto3>=1,<2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9,<10",
+    "httpx>=0.29,<1",
+    "ruff>=0.17,<0.18",
+    "mypy>=2,<3",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+warn_unused_ignores = true
