@@ -1,0 +1,63 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    min-height: 100%;
+    background-color: var(--mc-color-surface);
+    color: var(--mc-color-text-primary);
+    font-family: var(--mc-font-family-body);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    margin: 0;
+    background-color: var(--mc-color-surface);
+    color: var(--mc-color-text-primary);
+    font-family: var(--mc-font-family-body);
+    font-size: var(--mc-font-size-body-md);
+    font-weight: var(--mc-font-weight-body-md);
+    line-height: var(--mc-line-height-body-md);
+  }
+
+  :focus-visible {
+    outline: var(--mc-component-focus-ring-width) solid var(--mc-component-focus-ring-color);
+    outline-offset: var(--mc-component-focus-ring-offset);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: var(--mc-motion-state-change-duration) !important;
+      transition-duration: var(--mc-motion-state-change-duration) !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@utility border-1 {
+  border-width: var(--mc-border-1);
+}
+
+@utility border-b-1 {
+  border-bottom-width: var(--mc-border-1);
+}
+
+@utility border-t-1 {
+  border-top-width: var(--mc-border-1);
+}
+
+@utility fill-brand-accent {
+  fill: var(--mc-color-primary-300);
+  fill-opacity: var(--mc-brand-mark-accent-opacity);
+}
