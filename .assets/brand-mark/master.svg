@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none" role="img" aria-label="MedClarity mark">
+  <path d="M64 16C35.281 16 12 36.595 12 62c0 12.186 5.349 23.268 14.076 31.49L21.5 110.5a3 3 0 0 0 3.92 3.553l18.39-6.956C50.068 109.002 56.88 110 64 110c28.719 0 52-20.595 52-46S92.719 16 64 16Z" fill="#E4F5F2" stroke="#0A4A45" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"></path>
+  <path d="M64 22.5c24.6 0 44.5 17.685 44.5 39.5S88.6 101.5 64 101.5V22.5Z" fill="#86D4CA" fill-opacity="0.45"></path>
+  <path d="M40 48v28M26 62h28" stroke="#0A4A45" stroke-width="8" stroke-linecap="round"></path>
+  <path d="M76 52v20" stroke="#0F7A72" stroke-width="7.5" stroke-linecap="round"></path>
+  <path d="M88 43v38" stroke="#0A4A45" stroke-width="7.5" stroke-linecap="round"></path>
+  <path d="M100 55v14" stroke="#0F7A72" stroke-width="7.5" stroke-linecap="round"></path>
+</svg>

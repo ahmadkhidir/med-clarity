@@ -82,6 +82,7 @@ repository. Never copy live state into a file.
 |---|---|---|
 | Client | Next.js App Router, React, TypeScript | Next.js 16.5, React 19.3, TypeScript 7.0 |
 | Client styling | Tailwind CSS driven by CSS custom properties generated from branding tokens | Tailwind CSS 4.3 |
+| Motion assets | Rive CLI builds the processing motion `.riv` from `.assets/processing-motion/rive/scene.rml`; the client renders it through the Rive web runtime | Rive CLI 1.12 |
 | UI design and QA | Stitch MCP holds the completed MedClarity UI design (project `projects/17458754848807280155`: its Design System and every screen); browser MCP for rendered inspection and diagnostics; Playwright for repeatable browser tests | Stitch MCP; browser MCP; Playwright 1.66 |
 | Client tests | Vitest and Testing Library for logic; Playwright for browser journeys | Vitest 5.1, Testing Library, Playwright 1.66 |
 | Server | Python with FastAPI and Pydantic | Python 3.14, FastAPI 0.168, Pydantic 2 |

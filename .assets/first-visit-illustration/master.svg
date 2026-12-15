@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 160" width="320" height="160" fill="none" role="img" aria-label="Illustration showing a recorded consultation turning into a clear explanation">
+  <!-- Soft mint backdrop shapes (flat two-tone, no gradients) -->
+  <circle cx="88" cy="80" r="46" fill="#E4F5F2" />
+  <rect x="166" y="28" width="122" height="104" rx="18" fill="#E4F5F2" />
+
+  <!-- Left: Consultation microphone & calm sound waves -->
+  <rect x="74" y="48" width="28" height="44" rx="14" fill="#86D4CA" stroke="#0A4A45" stroke-width="3" />
+  <path d="M62 78a26 26 0 0 0 52 0" stroke="#0A4A45" stroke-width="3" stroke-linecap="round" />
+  <path d="M88 104v14M76 118h24" stroke="#0A4A45" stroke-width="3" stroke-linecap="round" />
+
+  <!-- Connecting flow arrow -->
+  <path d="M126 80h26" stroke="#0F7A72" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="4 4" />
+  <path d="m146 73 7 7-7 7" stroke="#0F7A72" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Right: Plain-language explanation card with medical cross & lines -->
+  <rect x="174" y="36" width="106" height="88" rx="14" fill="#F5FAF9" stroke="#0A4A45" stroke-width="3" />
+  <circle cx="200" cy="60" r="12" fill="#86D4CA" />
+  <path d="M200 54v12M194 60h12" stroke="#0A4A45" stroke-width="2.5" stroke-linecap="round" />
+  <path d="M222 56h42M222 66h30" stroke="#0A4A45" stroke-width="2.5" stroke-linecap="round" />
+  <path d="M190 86h74M190 98h56M190 110h40" stroke="#0F7A72" stroke-width="2" stroke-linecap="round" />
+</svg>

@@ -1,0 +1,329 @@
+<Rive version="1" kind="fragment">
+    <Artboard defaultStateMachineId="0:7" styleId="0:5" width="512" height="512" name="Processing Motion" id="0:2">
+        <LayoutComponentStyle name="Artboard Style" id="0:5"/>
+
+        <!-- Waveform bars, declared before the card so they paint on top of it. -->
+        <Shape x="166" y="256" name="Bar 1" id="0:30">
+            <Rectangle width="26" height="92" cornerRadiusTL="13" cornerRadiusTR="13" cornerRadiusBL="13" cornerRadiusBR="13" originX="0.5" originY="0.5" name="Path" id="0:31"/>
+            <Fill name="Fill" id="0:32"><SolidColor colorValue="FF0A4A45" name="Color" id="0:33"/></Fill>
+        </Shape>
+        <Shape x="211" y="256" name="Bar 2" id="0:40">
+            <Rectangle width="26" height="142" cornerRadiusTL="13" cornerRadiusTR="13" cornerRadiusBL="13" cornerRadiusBR="13" originX="0.5" originY="0.5" name="Path" id="0:41"/>
+            <Fill name="Fill" id="0:42"><SolidColor colorValue="FF0F7A72" name="Color" id="0:43"/></Fill>
+        </Shape>
+        <Shape x="256" y="256" name="Bar 3" id="0:50">
+            <Rectangle width="26" height="196" cornerRadiusTL="13" cornerRadiusTR="13" cornerRadiusBL="13" cornerRadiusBR="13" originX="0.5" originY="0.5" name="Path" id="0:51"/>
+            <Fill name="Fill" id="0:52"><SolidColor colorValue="FF0A4A45" name="Color" id="0:53"/></Fill>
+        </Shape>
+        <Shape x="301" y="256" name="Bar 4" id="0:60">
+            <Rectangle width="26" height="128" cornerRadiusTL="13" cornerRadiusTR="13" cornerRadiusBL="13" cornerRadiusBR="13" originX="0.5" originY="0.5" name="Path" id="0:61"/>
+            <Fill name="Fill" id="0:62"><SolidColor colorValue="FF0F7A72" name="Color" id="0:63"/></Fill>
+        </Shape>
+        <Shape x="346" y="256" name="Bar 5" id="0:70">
+            <Rectangle width="26" height="76" cornerRadiusTL="13" cornerRadiusTR="13" cornerRadiusBL="13" cornerRadiusBR="13" originX="0.5" originY="0.5" name="Path" id="0:71"/>
+            <Fill name="Fill" id="0:72"><SolidColor colorValue="FF0A4A45" name="Color" id="0:73"/></Fill>
+        </Shape>
+
+        <!-- Explanation card: transparent at the waveform pose, fades in behind the settling bars. -->
+        <Shape x="256" y="256" opacity="0" name="Explanation Card" id="0:20">
+            <Rectangle width="360" height="228" cornerRadiusTL="36" cornerRadiusTR="36" cornerRadiusBL="36" cornerRadiusBR="36" originX="0.5" originY="0.5" name="Path" id="0:21"/>
+            <Fill name="Fill" id="0:22">
+                <SolidColor colorValue="FFF5FAF9" name="Color" id="0:23"/>
+            </Fill>
+            <Stroke thickness="6" cap="round" join="round" name="Stroke" id="0:24">
+                <SolidColor colorValue="FF0A4A45" name="Color" id="0:25"/>
+            </Stroke>
+        </Shape>
+
+        <StateMachine name="State Machine 1" id="0:7">
+            <StateMachineLayer name="Layer 1" id="0:8">
+                <AnyState x="200" y="-120" id="0:9"/>
+                <ExitState x="400" y="-120" id="0:10"/>
+                <EntryState id="0:11">
+                    <StateTransition stateToId="0:12" id="0:13"/>
+                </EntryState>
+                <AnimationState x="200" animationId="0:6" id="0:12"/>
+            </StateMachineLayer>
+        </StateMachine>
+
+        <LinearAnimation fps="30" duration="90" loopValue="loop" name="Processing Loop" id="0:6">
+            <!-- Card fades in while bars settle and fades out while they gather. -->
+            <KeyedObject objectId="0:20">
+                <KeyedProperty property="opacity">
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="1" frame="18" interpolationType="hold"/>
+                    <KeyFrameDouble value="1" frame="62" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="0" frame="80" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- Bar 1: waveform -> top line; settle 0-12, hold, reverse 58-70. -->
+            <KeyedObject objectId="0:30">
+                <KeyedProperty property="x">
+                    <KeyFrameDouble value="166" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="256" frame="12" interpolationType="hold"/>
+                    <KeyFrameDouble value="256" frame="58" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="166" frame="70" interpolationType="hold"/>
+                </KeyedProperty>
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="256" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="234" frame="12" interpolationType="hold"/>
+                    <KeyFrameDouble value="234" frame="58" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="256" frame="70" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:31">
+                <KeyedProperty property="width">
+                    <KeyFrameDouble value="26" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="264" frame="12" interpolationType="hold"/>
+                    <KeyFrameDouble value="264" frame="58" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="26" frame="70" interpolationType="hold"/>
+                </KeyedProperty>
+                <KeyedProperty property="height">
+                    <KeyFrameDouble value="92" frame="0" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="14" frame="12" interpolationType="hold"/>
+                    <KeyFrameDouble value="14" frame="58" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="92" frame="70" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- Bar 2: waveform -> middle line; settle 3-15, hold, reverse 60-72. -->
+            <KeyedObject objectId="0:40">
+                <KeyedProperty property="x">
+                    <KeyFrameDouble value="211" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="211" frame="3" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="232" frame="15" interpolationType="hold"/>
+                    <KeyFrameDouble value="232" frame="60" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="211" frame="72" interpolationType="hold"/>
+                </KeyedProperty>
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="256" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="256" frame="3" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="276" frame="15" interpolationType="hold"/>
+                    <KeyFrameDouble value="276" frame="60" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="256" frame="72" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:41">
+                <KeyedProperty property="width">
+                    <KeyFrameDouble value="26" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="26" frame="3" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="216" frame="15" interpolationType="hold"/>
+                    <KeyFrameDouble value="216" frame="60" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="26" frame="72" interpolationType="hold"/>
+                </KeyedProperty>
+                <KeyedProperty property="height">
+                    <KeyFrameDouble value="142" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="142" frame="3" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="14" frame="15" interpolationType="hold"/>
+                    <KeyFrameDouble value="14" frame="60" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="142" frame="72" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- Bar 3: waveform -> bottom line; settle 6-18, hold, reverse 62-74. -->
+            <KeyedObject objectId="0:50">
+                <KeyedProperty property="x">
+                    <KeyFrameDouble value="256" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="256" frame="6" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="208" frame="18" interpolationType="hold"/>
+                    <KeyFrameDouble value="208" frame="62" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="256" frame="74" interpolationType="hold"/>
+                </KeyedProperty>
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="256" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="256" frame="6" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="318" frame="18" interpolationType="hold"/>
+                    <KeyFrameDouble value="318" frame="62" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="256" frame="74" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:51">
+                <KeyedProperty property="width">
+                    <KeyFrameDouble value="26" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="26" frame="6" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="168" frame="18" interpolationType="hold"/>
+                    <KeyFrameDouble value="168" frame="62" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="26" frame="74" interpolationType="hold"/>
+                </KeyedProperty>
+                <KeyedProperty property="height">
+                    <KeyFrameDouble value="196" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="196" frame="6" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="14" frame="18" interpolationType="hold"/>
+                    <KeyFrameDouble value="14" frame="62" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="196" frame="74" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- Bar 4: waveform -> light-aqua accent pill; settle 9-21, reverse 64-76. -->
+            <KeyedObject objectId="0:60">
+                <KeyedProperty property="x">
+                    <KeyFrameDouble value="301" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="301" frame="9" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="146" frame="21" interpolationType="hold"/>
+                    <KeyFrameDouble value="146" frame="64" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="301" frame="76" interpolationType="hold"/>
+                </KeyedProperty>
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="256" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="256" frame="9" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="192" frame="21" interpolationType="hold"/>
+                    <KeyFrameDouble value="192" frame="64" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="256" frame="76" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:61">
+                <KeyedProperty property="width">
+                    <KeyFrameDouble value="26" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="26" frame="9" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="44" frame="21" interpolationType="hold"/>
+                    <KeyFrameDouble value="44" frame="64" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="26" frame="76" interpolationType="hold"/>
+                </KeyedProperty>
+                <KeyedProperty property="height">
+                    <KeyFrameDouble value="128" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="128" frame="9" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="10" frame="21" interpolationType="hold"/>
+                    <KeyFrameDouble value="10" frame="64" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="128" frame="76" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:63">
+                <KeyedProperty property="colorValue">
+                    <KeyFrameColor value="FF0F7A72" frame="0" interpolationType="hold"/>
+                    <KeyFrameColor value="FF0F7A72" frame="9" interpolationType="linear"/>
+                    <KeyFrameColor value="FF86D4CA" frame="21" interpolationType="hold"/>
+                    <KeyFrameColor value="FF86D4CA" frame="64" interpolationType="linear"/>
+                    <KeyFrameColor value="FF0F7A72" frame="76" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+
+            <!-- Bar 5: waveform -> pale gray-teal accent pill; settle 12-24, reverse 66-78. -->
+            <KeyedObject objectId="0:70">
+                <KeyedProperty property="x">
+                    <KeyFrameDouble value="346" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="346" frame="12" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="374" frame="24" interpolationType="hold"/>
+                    <KeyFrameDouble value="374" frame="66" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="346" frame="78" interpolationType="hold"/>
+                </KeyedProperty>
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="256" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="256" frame="12" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="192" frame="24" interpolationType="hold"/>
+                    <KeyFrameDouble value="192" frame="66" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="256" frame="78" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:71">
+                <KeyedProperty property="width">
+                    <KeyFrameDouble value="26" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="26" frame="12" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="28" frame="24" interpolationType="hold"/>
+                    <KeyFrameDouble value="28" frame="66" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="26" frame="78" interpolationType="hold"/>
+                </KeyedProperty>
+                <KeyedProperty property="height">
+                    <KeyFrameDouble value="76" frame="0" interpolationType="hold"/>
+                    <KeyFrameDouble value="76" frame="12" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="10" frame="24" interpolationType="hold"/>
+                    <KeyFrameDouble value="10" frame="66" interpolationType="cubic">
+                        <CubicEaseInterpolator x1="0" y1="0" x2="0.58" y2="1"/>
+                    </KeyFrameDouble>
+                    <KeyFrameDouble value="76" frame="78" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+            <KeyedObject objectId="0:73">
+                <KeyedProperty property="colorValue">
+                    <KeyFrameColor value="FF0A4A45" frame="0" interpolationType="hold"/>
+                    <KeyFrameColor value="FF0A4A45" frame="12" interpolationType="linear"/>
+                    <KeyFrameColor value="FFD5E2DF" frame="24" interpolationType="hold"/>
+                    <KeyFrameColor value="FFD5E2DF" frame="66" interpolationType="linear"/>
+                    <KeyFrameColor value="FF0A4A45" frame="78" interpolationType="hold"/>
+                </KeyedProperty>
+            </KeyedObject>
+        </LinearAnimation>
+    </Artboard>
+</Rive>
