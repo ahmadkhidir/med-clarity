@@ -8,6 +8,7 @@ eval/.venv/
 # JavaScript build, test, and cache output
 client/.next/
 client/out/
+client/next-env.d.ts
 client/coverage/
 client/test-results/
 client/playwright-report/
