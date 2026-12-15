@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/preference.schema.json",
+  "title": "Preference",
+  "description": "Personal data: display and language preferences for one browser session.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous preference identifier."
+    },
+    "sessionKey": {
+      "type": "string",
+      "description": "Personal data: pseudonymous browser session key.",
+      "maxLength": 128
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "en-NG",
+        "pcm",
+        "ha",
+        "yo",
+        "ig"
+      ],
+      "description": "One of the five supported languages."
+    },
+    "textSize": {
+      "type": "string",
+      "enum": [
+        "default",
+        "large",
+        "xlarge"
+      ],
+      "description": "Base text size choice."
+    },
+    "highContrast": {
+      "type": "boolean",
+      "description": "Whether high contrast is on."
+    },
+    "autoplay": {
+      "type": "boolean",
+      "description": "Whether audio starts without a tap."
+    },
+    "reduceMotion": {
+      "type": "boolean",
+      "description": "Whether interface motion is reduced."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last update time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "sessionKey",
+    "language",
+    "textSize",
+    "highContrast",
+    "autoplay",
+    "reduceMotion",
+    "updatedAt"
+  ],
+  "additionalProperties": false
+}

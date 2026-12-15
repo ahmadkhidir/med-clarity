@@ -1,0 +1,39 @@
+post:
+  x-contract-id: C-016
+  x-contract-status: frozen
+  x-contract-entities: [Consultation, Recording, TranscriptSegment]
+  operationId: retryTranscription
+  summary: Retry transcription for a failed recording.
+  description: |
+    Re-queues transcription for a consultation whose recording is still kept (within 24 hours)
+    after a provider failure, returning the `Consultation` in processing status. Recording audio
+    is kept for retry for 24 hours; after that the request is rejected (NFR degradation table,
+    FEAT-003 fallback).
+  tags: [transcript]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  responses:
+    '202':
+      description: Transcription retry accepted.
+      content:
+        application/json:
+          schema:
+            $ref: '../../schemas/Consultation.json'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '409':
+      description: Transcription is not in a retryable failed state or the audio is no longer kept.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

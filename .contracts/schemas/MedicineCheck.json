@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/medicine-check.schema.json",
+  "title": "MedicineCheck",
+  "description": "Sensitive health data: a medicine check created from a prescription photo or manual entry.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous medicine check identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this check belongs to."
+    },
+    "photoObjectKey": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Personal data: object storage key for the photo, or null for manual entry.",
+      "maxLength": 256
+    },
+    "medicineName": {
+      "type": "string",
+      "description": "Sensitive health data: medicine name from the photo or manual entry.",
+      "maxLength": 200
+    },
+    "strength": {
+      "type": "string",
+      "description": "Sensitive health data: strength from the photo or manual entry.",
+      "maxLength": 100
+    },
+    "printedDose": {
+      "type": "string",
+      "description": "Sensitive health data: printed dose from the photo or manual entry.",
+      "maxLength": 200
+    },
+    "confidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Model confidence from 0 to 1, or null for manual entry."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "confirmed",
+        "mismatch",
+        "unverified",
+        "rejected"
+      ],
+      "description": "State of the medicine check."
+    },
+    "medicineReferenceId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Reference to the matched MedicineReference, or null."
+    },
+    "uploadedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Upload time (UTC)."
+    },
+    "expiresAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the photo is deleted, 24 hours after extraction, or null for manual entry."
+    },
+    "confirmedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the patient or health worker confirmed the fields, or null."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "photoObjectKey",
+    "medicineName",
+    "strength",
+    "printedDose",
+    "confidence",
+    "status",
+    "medicineReferenceId",
+    "uploadedAt",
+    "expiresAt",
+    "confirmedAt"
+  ],
+  "additionalProperties": false
+}

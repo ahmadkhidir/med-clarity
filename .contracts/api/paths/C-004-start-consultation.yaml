@@ -1,0 +1,40 @@
+post:
+  x-contract-id: C-004
+  x-contract-status: frozen
+  x-contract-entities: [Consultation, AccessLink]
+  operationId: startConsultation
+  summary: Start a new consultation and issue its signed access link.
+  description: |
+    Creates a `Consultation` in `consent_pending` status with a 14-day retention expiry and issues
+    one `AccessLink`. The plaintext signed link token is returned once as a transport-only field;
+    the server stores only its hash in `AccessLink.tokenHash`. No recording starts until both
+    consents are captured (FEAT-001).
+  tags: [consultations]
+  security:
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+  responses:
+    '201':
+      description: Consultation created and signed access link issued.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [consultation, accessToken]
+            properties:
+              consultation:
+                $ref: '../../schemas/Consultation.json'
+              accessToken:
+                type: string
+                description: |
+                  Transport-only: plaintext signed consultation link token. Shown once; the server
+                  stores only its hash in `AccessLink.tokenHash`. Send it as the bearer credential
+                  for consultation-scoped requests.
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '429':
+      $ref: '../openapi.yaml#/components/responses/TooManyRequests'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

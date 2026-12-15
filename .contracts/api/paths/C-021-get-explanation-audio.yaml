@@ -1,0 +1,87 @@
+post:
+  x-contract-id: C-021
+  x-contract-status: frozen
+  x-contract-entities: [Explanation]
+  operationId: getExplanationAudio
+  summary: Generate or fetch spoken explanation audio.
+  description: |
+    Returns an audio stream for the explanation in English or Hausa, with duration and part
+    metadata so the client can play, pause, replay, highlight the current sentence, and queue the
+    next part for long explanations (FEAT-008, NFR-006, NFR-029). Languages without a voice
+    (Nigerian Pidgin, Yoruba, Igbo) return `422` with code `audio_unavailable`; the client keeps
+    the text visible and offers English audio. Provider failure returns `502` with
+    `retryable: true`; the text remains visible.
+  tags: [explanation]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          type: object
+          additionalProperties: false
+          required: [language]
+          properties:
+            language:
+              $ref: '../../schemas/Explanation.json#/properties/language'
+            part:
+              type: integer
+              minimum: 0
+              default: 0
+              description: |
+                Transport-only request control: zero-based audio part index for explanations that
+                are read in parts. Omit or send 0 for the first part.
+  responses:
+    '200':
+      description: Spoken explanation audio stream for the requested part.
+      headers:
+        X-Audio-Duration-Seconds:
+          required: true
+          description: Transport-only duration in seconds of the returned audio part.
+          schema:
+            type: number
+            minimum: 0
+        X-Audio-Part-Index:
+          required: true
+          description: Transport-only zero-based index of the returned part.
+          schema:
+            type: integer
+            minimum: 0
+        X-Audio-Part-Count:
+          required: true
+          description: Transport-only total number of parts for this explanation audio.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        audio/mpeg:
+          schema:
+            type: string
+            format: binary
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '409':
+      description: The explanation is not ready for audio generation.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '422':
+      description: Language has no supported audio voice, or the requested part is out of range.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '502':
+      $ref: '../openapi.yaml#/components/responses/BadGateway'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

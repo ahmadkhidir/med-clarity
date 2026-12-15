@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/consent-record.schema.json",
+  "title": "ConsentRecord",
+  "description": "Personal data: consent captured for one consultation from the patient and the clinician.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous consent record identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this consent belongs to."
+    },
+    "patientConsented": {
+      "type": "boolean",
+      "description": "Whether the patient approved the recording."
+    },
+    "clinicianConsented": {
+      "type": "boolean",
+      "description": "Whether the clinician approved the recording."
+    },
+    "patientConsentedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the patient approved, or null."
+    },
+    "clinicianConsentedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the clinician approved, or null."
+    },
+    "consentMethod": {
+      "type": "string",
+      "enum": [
+        "screen",
+        "spoken",
+        "mixed"
+      ],
+      "description": "How approval was captured; mixed when one party used the screen and the other spoke."
+    },
+    "declinedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the clinician declined, or null."
+    },
+    "revokedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When consent was revoked, or null."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "patientConsented",
+    "clinicianConsented",
+    "patientConsentedAt",
+    "clinicianConsentedAt",
+    "consentMethod",
+    "declinedAt",
+    "revokedAt",
+    "createdAt"
+  ],
+  "additionalProperties": false
+}

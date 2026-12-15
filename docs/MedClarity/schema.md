@@ -1,0 +1,1266 @@
+# Data Model
+
+## Schema Overview
+
+The model is consultation-centric and relational: a Consultation owns consent, one recording, transcript segments, a visit summary, explanations, follow-up messages, medicine checks, and access links, while MedicineReference is shared reference data. The session store holds the consultation records and preferences, the read-only medicine reference store holds MedicineReference, the object store holds audio and photos by object key, and the audit store holds AuditEvent. Child records such as TranscriptSegment, Explanation, Message, MedicineCheck, and AccessLink carry consultationId for consultation-scoped reads, a deliberate denormalization; Preference is standalone with no foreign key.
+
+## Entity Relationships
+
+```mermaid
+erDiagram
+    CONSULTATION ||--o| CONSENT_RECORD : "has"
+    CONSULTATION ||--o{ ACCESS_LINK : "grants"
+    CONSULTATION ||--o| RECORDING : "captures"
+    RECORDING ||--o{ TRANSCRIPT_SEGMENT : "yields"
+    CONSULTATION ||--o{ TRANSCRIPT_SEGMENT : "contains"
+    CONSULTATION ||--o| VISIT_SUMMARY : "summarizes"
+    VISIT_SUMMARY ||--o{ SUMMARY_ITEM : "groups"
+    SUMMARY_ITEM ||--o{ SUMMARY_SOURCE : "cites"
+    TRANSCRIPT_SEGMENT ||--o{ SUMMARY_SOURCE : "supports"
+    CONSULTATION ||--o{ EXPLANATION : "has"
+    EXPLANATION ||--o{ EXPLANATION_STATEMENT : "contains"
+    EXPLANATION_STATEMENT ||--o{ EXPLANATION_CITATION : "cites"
+    TRANSCRIPT_SEGMENT |o--o{ EXPLANATION_CITATION : "supports"
+    MEDICINE_REFERENCE |o--o{ EXPLANATION_CITATION : "supports"
+    CONSULTATION ||--o{ MESSAGE : "contains"
+    MESSAGE ||--o{ MESSAGE_CITATION : "cites"
+    TRANSCRIPT_SEGMENT |o--o{ MESSAGE_CITATION : "supports"
+    MEDICINE_REFERENCE |o--o{ MESSAGE_CITATION : "supports"
+    CONSULTATION ||--o{ MEDICINE_CHECK : "has"
+    MEDICINE_REFERENCE |o--o{ MEDICINE_CHECK : "matches"
+    CONSULTATION |o--o{ AUDIT_EVENT : "audited by"
+```
+
+## Entities
+
+### Consultation
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/consultation.schema.json",
+  "title": "Consultation",
+  "description": "Sensitive health data: one consultation and its lifecycle state.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous consultation identifier."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "consent_pending",
+        "recording",
+        "processing",
+        "ready",
+        "failed",
+        "deleted"
+      ],
+      "description": "Current stage of the consultation."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last state change (UTC)."
+    },
+    "followUpDate": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Sensitive health data: follow-up date stated in the visit, or null.",
+      "format": "date"
+    },
+    "retentionExpiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the transcript, explanation, messages, medicine check fields, and access links are deleted, 14 days after recording."
+    }
+  },
+  "required": [
+    "id",
+    "status",
+    "createdAt",
+    "updatedAt",
+    "followUpDate",
+    "retentionExpiresAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+### ConsentRecord
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/consent-record.schema.json",
+  "title": "ConsentRecord",
+  "description": "Personal data: consent captured for one consultation from the patient and the clinician.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous consent record identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this consent belongs to."
+    },
+    "patientConsented": {
+      "type": "boolean",
+      "description": "Whether the patient approved the recording."
+    },
+    "clinicianConsented": {
+      "type": "boolean",
+      "description": "Whether the clinician approved the recording."
+    },
+    "patientConsentedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the patient approved, or null."
+    },
+    "clinicianConsentedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the clinician approved, or null."
+    },
+    "consentMethod": {
+      "type": "string",
+      "enum": [
+        "screen",
+        "spoken",
+        "mixed"
+      ],
+      "description": "How approval was captured; mixed when one party used the screen and the other spoke."
+    },
+    "declinedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the clinician declined, or null."
+    },
+    "revokedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When consent was revoked, or null."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "patientConsented",
+    "clinicianConsented",
+    "patientConsentedAt",
+    "clinicianConsentedAt",
+    "consentMethod",
+    "declinedAt",
+    "revokedAt",
+    "createdAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+### AccessLink
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/access-link.schema.json",
+  "title": "AccessLink",
+  "description": "Personal data: a signed link that grants access to one consultation.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous access link identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this link opens."
+    },
+    "tokenHash": {
+      "type": "string",
+      "description": "Personal data: hash of the signed consultation link token.",
+      "maxLength": 128
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "End of the 14-day retention period."
+    },
+    "revokedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the link was revoked, or null."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "tokenHash",
+    "expiresAt",
+    "revokedAt",
+    "createdAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+### Recording
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/recording.schema.json",
+  "title": "Recording",
+  "description": "Personal data: the consultation audio object and its processing state.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous recording identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this recording belongs to."
+    },
+    "objectKey": {
+      "type": "string",
+      "description": "Personal data: object storage key for the audio.",
+      "maxLength": 256
+    },
+    "durationSeconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600,
+      "description": "Audio duration in seconds, capped at 600."
+    },
+    "mimeType": {
+      "type": "string",
+      "enum": [
+        "audio/webm",
+        "audio/mp4",
+        "audio/mpeg",
+        "audio/wav"
+      ],
+      "description": "Accepted audio format."
+    },
+    "sizeBytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 26214400,
+      "description": "Audio size in bytes, capped at 25 MB."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "uploaded",
+        "accepted",
+        "rejected",
+        "transcribed",
+        "deleted"
+      ],
+      "description": "Current state of the recording."
+    },
+    "rejectionReason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "microphone_denied",
+        "no_speech",
+        "too_long",
+        "unsupported_format",
+        "upload_failed",
+        null
+      ],
+      "description": "Why the recording was rejected, or null."
+    },
+    "uploadedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Upload time (UTC)."
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the audio object is deleted, 24 hours after the transcript is written."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "objectKey",
+    "durationSeconds",
+    "mimeType",
+    "sizeBytes",
+    "status",
+    "rejectionReason",
+    "uploadedAt",
+    "expiresAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+### TranscriptSegment
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/transcript-segment.schema.json",
+  "title": "TranscriptSegment",
+  "description": "Sensitive health data: one speaker-labelled segment of the consultation transcript.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous segment identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this segment belongs to."
+    },
+    "recordingId": {
+      "type": "string",
+      "description": "Reference to the Recording this segment came from."
+    },
+    "speaker": {
+      "type": "string",
+      "enum": [
+        "clinician",
+        "patient",
+        "unclear"
+      ],
+      "description": "Speaker label for the segment."
+    },
+    "startSeconds": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 600,
+      "description": "Start offset in seconds."
+    },
+    "endSeconds": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 600,
+      "description": "End offset in seconds."
+    },
+    "text": {
+      "type": "string",
+      "description": "Sensitive health data: words heard in this segment.",
+      "maxLength": 4000
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Transcription confidence from 0 to 1."
+    },
+    "unclear": {
+      "type": "boolean",
+      "description": "True when confidence is below the threshold or speakers overlap."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "recordingId",
+    "speaker",
+    "startSeconds",
+    "endSeconds",
+    "text",
+    "confidence",
+    "unclear",
+    "createdAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+### VisitSummary
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/visit-summary.schema.json",
+  "title": "VisitSummary",
+  "description": "Sensitive health data: the five-section summary extracted from one consultation.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous summary identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this summary belongs to."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "ready",
+        "failed"
+      ],
+      "description": "Extraction state."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last state change (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "status",
+    "createdAt",
+    "updatedAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+### SummaryItem
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/summary-item.schema.json",
+  "title": "SummaryItem",
+  "description": "Sensitive health data: one item in a visit summary section.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous summary item identifier."
+    },
+    "summaryId": {
+      "type": "string",
+      "description": "Reference to the VisitSummary this item belongs to."
+    },
+    "section": {
+      "type": "string",
+      "enum": [
+        "condition",
+        "tests",
+        "medicines",
+        "follow_up",
+        "warning_signs"
+      ],
+      "description": "Summary section."
+    },
+    "text": {
+      "type": "string",
+      "description": "Sensitive health data: item text.",
+      "maxLength": 2000
+    },
+    "position": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Order inside the section."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "summaryId",
+    "section",
+    "text",
+    "position",
+    "createdAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+### SummarySource
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/summary-source.schema.json",
+  "title": "SummarySource",
+  "description": "Sensitive health data: the transcript segment that supports one summary item.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous source identifier."
+    },
+    "summaryItemId": {
+      "type": "string",
+      "description": "Reference to the SummaryItem this source supports."
+    },
+    "segmentId": {
+      "type": "string",
+      "description": "Reference to the TranscriptSegment quoted."
+    },
+    "quote": {
+      "type": "string",
+      "description": "Sensitive health data: quoted transcript text.",
+      "maxLength": 2000
+    }
+  },
+  "required": [
+    "id",
+    "summaryItemId",
+    "segmentId",
+    "quote"
+  ],
+  "additionalProperties": false
+}
+```
+
+### MedicineReference
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/medicine-reference.schema.json",
+  "title": "MedicineReference",
+  "description": "Public medicine reference data for one medicine.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable reference identifier."
+    },
+    "genericName": {
+      "type": "string",
+      "description": "Generic medicine name."
+    },
+    "brandNames": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Brand names listed for this medicine."
+    },
+    "strength": {
+      "type": "string",
+      "description": "Reference strength."
+    },
+    "form": {
+      "type": "string",
+      "description": "Dosage form."
+    },
+    "uses": {
+      "type": "string",
+      "description": "Reference text for what the medicine is used for.",
+      "maxLength": 2000
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Reference warning statements."
+    },
+    "dose": {
+      "type": "string",
+      "description": "Reference dose text.",
+      "maxLength": 1000
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "openFDA",
+        "NEML 2020"
+      ],
+      "description": "Source of the reference record."
+    },
+    "sourceVersion": {
+      "type": "string",
+      "description": "Version of the source data."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last refresh time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "genericName",
+    "brandNames",
+    "strength",
+    "form",
+    "uses",
+    "warnings",
+    "dose",
+    "source",
+    "sourceVersion",
+    "updatedAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+### Explanation
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/explanation.schema.json",
+  "title": "Explanation",
+  "description": "Sensitive health data: one language version of a consultation explanation.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous explanation identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this explanation belongs to."
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "en-NG",
+        "pcm",
+        "ha",
+        "yo",
+        "ig"
+      ],
+      "description": "One of the five supported languages."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last state change (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "language",
+    "createdAt",
+    "updatedAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+### ExplanationStatement
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/explanation-statement.schema.json",
+  "title": "ExplanationStatement",
+  "description": "Sensitive health data: one plain-language statement in an explanation.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous statement identifier."
+    },
+    "explanationId": {
+      "type": "string",
+      "description": "Reference to the Explanation this statement belongs to."
+    },
+    "section": {
+      "type": "string",
+      "enum": [
+        "condition",
+        "tests",
+        "medicines",
+        "follow_up",
+        "warning_signs"
+      ],
+      "description": "Explanation section."
+    },
+    "text": {
+      "type": "string",
+      "description": "Sensitive health data: plain-language statement.",
+      "maxLength": 4000
+    },
+    "position": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Order inside the section."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "explanationId",
+    "section",
+    "text",
+    "position",
+    "createdAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+### ExplanationCitation
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/explanation-citation.schema.json",
+  "title": "ExplanationCitation",
+  "description": "Sensitive health data: the transcript segment or reference field that supports one explanation statement. Exactly one of segmentId and medicineReferenceId is set; referenceField is set only with medicineReferenceId.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous citation identifier."
+    },
+    "statementId": {
+      "type": "string",
+      "description": "Reference to the ExplanationStatement this citation supports."
+    },
+    "segmentId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Reference to the TranscriptSegment quoted, or null when the source is a reference field."
+    },
+    "medicineReferenceId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Reference to the MedicineReference used, or null when the source is a transcript segment."
+    },
+    "referenceField": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "uses",
+        "warnings",
+        "dose",
+        null
+      ],
+      "description": "Field of the MedicineReference used, or null for a transcript citation."
+    },
+    "quote": {
+      "type": "string",
+      "description": "Sensitive health data: quoted transcript text or reference field text.",
+      "maxLength": 2000
+    },
+    "quoteTranslation": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Sensitive health data: translated quote, or null.",
+      "maxLength": 2000
+    },
+    "quoteLanguage": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "en-NG",
+        "pcm",
+        "ha",
+        "yo",
+        "ig",
+        null
+      ],
+      "description": "Language of the original quote, or null when the quote is a reference field."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    },
+    "quoteStartSeconds": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 600,
+      "description": "Sensitive health data: start offset of the quoted segment in seconds, or null for a reference field."
+    }
+  },
+  "required": [
+    "id",
+    "statementId",
+    "segmentId",
+    "medicineReferenceId",
+    "referenceField",
+    "quote",
+    "quoteTranslation",
+    "quoteLanguage",
+    "createdAt",
+    "quoteStartSeconds"
+  ],
+  "additionalProperties": false
+}
+```
+
+### Message
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/message.schema.json",
+  "title": "Message",
+  "description": "Sensitive health data: one patient question or agent reply in the consultation chat.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous message identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this message belongs to."
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "patient",
+        "agent"
+      ],
+      "description": "Who sent the message."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "question",
+        "answer",
+        "refusal",
+        "escalation",
+        "emergency"
+      ],
+      "description": "Message type."
+    },
+    "text": {
+      "type": "string",
+      "description": "Sensitive health data: message text.",
+      "maxLength": 4000
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "en-NG",
+        "pcm",
+        "ha",
+        "yo",
+        "ig"
+      ],
+      "description": "One of the five supported languages."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "role",
+    "kind",
+    "text",
+    "language",
+    "createdAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+### MessageCitation
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/message-citation.schema.json",
+  "title": "MessageCitation",
+  "description": "Sensitive health data: the transcript segment or reference field that supports one agent reply. Exactly one of segmentId and medicineReferenceId is set; referenceField is set only with medicineReferenceId.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous message citation identifier."
+    },
+    "messageId": {
+      "type": "string",
+      "description": "Reference to the Message this citation supports."
+    },
+    "segmentId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Reference to the TranscriptSegment quoted, or null when the source is a reference field."
+    },
+    "medicineReferenceId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Reference to the MedicineReference used, or null when the source is a transcript segment."
+    },
+    "referenceField": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "uses",
+        "warnings",
+        "dose",
+        null
+      ],
+      "description": "Field of the MedicineReference used, or null for a transcript citation."
+    },
+    "quote": {
+      "type": "string",
+      "description": "Sensitive health data: quoted transcript text or reference field text.",
+      "maxLength": 2000
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    },
+    "quoteStartSeconds": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 600,
+      "description": "Sensitive health data: start offset of the quoted segment in seconds, or null for a reference field."
+    }
+  },
+  "required": [
+    "id",
+    "messageId",
+    "segmentId",
+    "medicineReferenceId",
+    "referenceField",
+    "quote",
+    "createdAt",
+    "quoteStartSeconds"
+  ],
+  "additionalProperties": false
+}
+```
+
+### MedicineCheck
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/medicine-check.schema.json",
+  "title": "MedicineCheck",
+  "description": "Sensitive health data: a medicine check created from a prescription photo or manual entry.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous medicine check identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this check belongs to."
+    },
+    "photoObjectKey": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Personal data: object storage key for the photo, or null for manual entry.",
+      "maxLength": 256
+    },
+    "medicineName": {
+      "type": "string",
+      "description": "Sensitive health data: medicine name from the photo or manual entry.",
+      "maxLength": 200
+    },
+    "strength": {
+      "type": "string",
+      "description": "Sensitive health data: strength from the photo or manual entry.",
+      "maxLength": 100
+    },
+    "printedDose": {
+      "type": "string",
+      "description": "Sensitive health data: printed dose from the photo or manual entry.",
+      "maxLength": 200
+    },
+    "confidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Model confidence from 0 to 1, or null for manual entry."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "confirmed",
+        "mismatch",
+        "unverified",
+        "rejected"
+      ],
+      "description": "State of the medicine check."
+    },
+    "medicineReferenceId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Reference to the matched MedicineReference, or null."
+    },
+    "uploadedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Upload time (UTC)."
+    },
+    "expiresAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the photo is deleted, 24 hours after extraction, or null for manual entry."
+    },
+    "confirmedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the patient or health worker confirmed the fields, or null."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "photoObjectKey",
+    "medicineName",
+    "strength",
+    "printedDose",
+    "confidence",
+    "status",
+    "medicineReferenceId",
+    "uploadedAt",
+    "expiresAt",
+    "confirmedAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+### Preference
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/preference.schema.json",
+  "title": "Preference",
+  "description": "Personal data: display and language preferences for one browser session.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous preference identifier."
+    },
+    "sessionKey": {
+      "type": "string",
+      "description": "Personal data: pseudonymous browser session key.",
+      "maxLength": 128
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "en-NG",
+        "pcm",
+        "ha",
+        "yo",
+        "ig"
+      ],
+      "description": "One of the five supported languages."
+    },
+    "textSize": {
+      "type": "string",
+      "enum": [
+        "default",
+        "large",
+        "xlarge"
+      ],
+      "description": "Base text size choice."
+    },
+    "highContrast": {
+      "type": "boolean",
+      "description": "Whether high contrast is on."
+    },
+    "autoplay": {
+      "type": "boolean",
+      "description": "Whether audio starts without a tap."
+    },
+    "reduceMotion": {
+      "type": "boolean",
+      "description": "Whether interface motion is reduced."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last update time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "sessionKey",
+    "language",
+    "textSize",
+    "highContrast",
+    "autoplay",
+    "reduceMotion",
+    "updatedAt"
+  ],
+  "additionalProperties": false
+}
+```
+
+### AuditEvent
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/audit-event.schema.json",
+  "title": "AuditEvent",
+  "description": "Personal data: one consent, access, deletion, or admin event in the audit log.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous audit event identifier."
+    },
+    "consultationId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Personal data: pseudonymous consultation identifier, or null for an access event before a consultation exists."
+    },
+    "actorRole": {
+      "type": "string",
+      "enum": [
+        "patient",
+        "clinician",
+        "system",
+        "admin"
+      ],
+      "description": "Role of the actor."
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "consent_captured",
+        "consent_revoked",
+        "link_access",
+        "consultation_deleted",
+        "admin_access"
+      ],
+      "description": "Action recorded."
+    },
+    "targetType": {
+      "type": "string",
+      "enum": [
+        "consultation",
+        "consent",
+        "transcript",
+        "photo",
+        "preference"
+      ],
+      "description": "Type of the affected record."
+    },
+    "targetId": {
+      "type": "string",
+      "description": "Personal data: identifier of the affected record.",
+      "maxLength": 128
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Event time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "actorRole",
+    "action",
+    "targetType",
+    "targetId",
+    "occurredAt"
+  ],
+  "additionalProperties": false
+}
+```
+

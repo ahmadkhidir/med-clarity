@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/message.schema.json",
+  "title": "Message",
+  "description": "Sensitive health data: one patient question or agent reply in the consultation chat.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous message identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this message belongs to."
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "patient",
+        "agent"
+      ],
+      "description": "Who sent the message."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "question",
+        "answer",
+        "refusal",
+        "escalation",
+        "emergency"
+      ],
+      "description": "Message type."
+    },
+    "text": {
+      "type": "string",
+      "description": "Sensitive health data: message text.",
+      "maxLength": 4000
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "en-NG",
+        "pcm",
+        "ha",
+        "yo",
+        "ig"
+      ],
+      "description": "One of the five supported languages."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "role",
+    "kind",
+    "text",
+    "language",
+    "createdAt"
+  ],
+  "additionalProperties": false
+}

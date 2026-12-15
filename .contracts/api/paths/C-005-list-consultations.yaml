@@ -1,0 +1,53 @@
+get:
+  x-contract-id: C-005
+  x-contract-status: frozen
+  x-contract-entities: [Consultation, VisitSummary, SummaryItem]
+  operationId: listConsultations
+  summary: List saved consultations for the current session.
+  description: |
+    Returns consultation history rows for the consent session in `X-Session-Key`. Rows include
+    the date, lifecycle status, follow-up date, and medicine names from the visit summary's
+    `medicines` section. Deleted and expired consultations are absent; rows are ordered newest
+    `createdAt` first (FEAT-011).
+  tags: [consultations]
+  security:
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+  responses:
+    '200':
+      description: Saved consultations visible to this session.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [consultations]
+            properties:
+              consultations:
+                type: array
+                description: Consultations ordered by createdAt descending.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id, status, createdAt, followUpDate, retentionExpiresAt, medicines]
+                  properties:
+                    id:
+                      $ref: '../../schemas/Consultation.json#/properties/id'
+                    status:
+                      $ref: '../../schemas/Consultation.json#/properties/status'
+                    createdAt:
+                      $ref: '../../schemas/Consultation.json#/properties/createdAt'
+                    followUpDate:
+                      $ref: '../../schemas/Consultation.json#/properties/followUpDate'
+                    retentionExpiresAt:
+                      $ref: '../../schemas/Consultation.json#/properties/retentionExpiresAt'
+                    medicines:
+                      type: array
+                      description: Medicine names named in the visit summary medicines section; empty when none or summary is not ready.
+                      items:
+                        $ref: '../../schemas/SummaryItem.json#/properties/text'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

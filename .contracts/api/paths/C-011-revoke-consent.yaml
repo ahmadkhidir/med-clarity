@@ -1,0 +1,40 @@
+post:
+  x-contract-id: C-011
+  x-contract-status: frozen
+  x-contract-entities: [ConsentRecord, Consultation, AccessLink, AuditEvent]
+  operationId: revokeConsent
+  summary: Revoke consent and end access to the consultation.
+  description: |
+    Records `ConsentRecord.revokedAt` (UTC), revokes the consultation's `AccessLink`, marks the
+    `Consultation` as deleted, and appends a `consent_revoked` `AuditEvent`. Recording audio and
+    transcript are deleted immediately or within 24 hours, and the consultation cannot be
+    reopened (FEAT-001, NFR-035, NFR-036). This is the Settings and Consultation Chat
+    Revoke consent action.
+  tags: [consent]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  responses:
+    '200':
+      description: Consent revoked and deletion scheduled.
+      content:
+        application/json:
+          schema:
+            $ref: '../../schemas/ConsentRecord.json'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '409':
+      description: Consent was already revoked or the consultation is already deleted.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

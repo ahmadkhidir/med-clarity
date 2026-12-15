@@ -1,0 +1,46 @@
+get:
+  x-contract-id: C-015
+  x-contract-status: frozen
+  x-contract-entities: [TranscriptSegment]
+  operationId: getTranscript
+  summary: Read the speaker-labelled transcript.
+  description: |
+    Returns the consultation transcript segments ordered by `startSeconds` ascending. Each segment
+    carries its speaker, timestamps, text, confidence, and `unclear` marker; lines below the
+    confidence threshold are marked `unclear` rather than filled in (FEAT-003).
+  tags: [transcript]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  responses:
+    '200':
+      description: Ordered transcript segments.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [segments]
+            properties:
+              segments:
+                type: array
+                description: Transcript segments ordered by startSeconds ascending.
+                items:
+                  $ref: '../../schemas/TranscriptSegment.json'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '409':
+      description: Transcript is not ready yet, or transcription failed and requires retry (retryable true).
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

@@ -1,0 +1,39 @@
+post:
+  x-contract-id: C-020
+  x-contract-status: frozen
+  x-contract-entities: [Consultation, Explanation]
+  operationId: retryExplanation
+  summary: Retry explanation generation after a model failure.
+  description: |
+    Re-queues explanation generation for a consultation whose transcript and visit summary
+    remain after an explanation-model failure, returning the `Consultation` in processing
+    status. The client keeps showing the transcript and summary with a retry control and no
+    unsupported explanation text (NFR degradation table, FEAT-005).
+  tags: [explanation]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  responses:
+    '202':
+      description: Explanation retry accepted.
+      content:
+        application/json:
+          schema:
+            $ref: '../../schemas/Consultation.json'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '409':
+      description: Explanation is not in a retryable failed state or the summary is not ready.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

@@ -1,0 +1,94 @@
+post:
+  x-contract-id: C-023
+  x-contract-status: frozen
+  x-contract-entities: [Message, MessageCitation]
+  operationId: askFollowUp
+  summary: Ask a follow-up question about the visit.
+  description: |
+    Stores the patient's question as a `Message` and returns the grounded agent reply as a
+    `Message` with its `MessageCitation` records. The reply is one of `answer`, `refusal`,
+    `escalation`, or `emergency` per `Message.kind`, with the FEAT-009 classification
+    (`answerable`, `unclear`, `out_of_scope`, `emergency`), reason, and next step in
+    transport-only envelope fields. Out-of-scope and diagnosis requests refuse and escalate; an
+    emergency phrase returns the emergency classification and the local emergency number. If
+    the model provider fails, no answer is added and the existing explanation stays (FEAT-006,
+    FEAT-009, NFR-027, NFR-030).
+  tags: [messages]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          type: object
+          additionalProperties: false
+          required: [text, language]
+          properties:
+            text:
+              $ref: '../../schemas/Message.json#/properties/text'
+            language:
+              $ref: '../../schemas/Message.json#/properties/language'
+  responses:
+    '200':
+      description: Question stored and agent reply returned.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [patientMessage, reply, citations, classification, reason, nextStep]
+            properties:
+              patientMessage:
+                $ref: '../../schemas/Message.json'
+              reply:
+                $ref: '../../schemas/Message.json'
+              citations:
+                type: array
+                description: Citations supporting the reply; empty for refusals, escalations, and emergencies.
+                items:
+                  $ref: '../../schemas/MessageCitation.json'
+              classification:
+                type: string
+                enum: [answerable, unclear, out_of_scope, emergency]
+                description: Transport-only envelope carrying the FEAT-009 classification; matches the reply kind.
+              reason:
+                type: string
+                description: Transport-only envelope carrying the short reason shown on the escalation or emergency card.
+              nextStep:
+                type: string
+                description: Transport-only envelope carrying what to ask the clinician or pharmacist, or the local emergency number.
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '403':
+      description: Consent is required and the consultation is not ready for follow-up questions.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '409':
+      description: Explanation is not ready or generation failed; questions cannot be answered yet.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '422':
+      description: Question text is empty, exceeds its limit, or uses an unsupported language.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '429':
+      $ref: '../openapi.yaml#/components/responses/TooManyRequests'
+    '502':
+      $ref: '../openapi.yaml#/components/responses/BadGateway'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

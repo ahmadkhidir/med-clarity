@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/audit-event.schema.json",
+  "title": "AuditEvent",
+  "description": "Personal data: one consent, access, deletion, or admin event in the audit log.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous audit event identifier."
+    },
+    "consultationId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Personal data: pseudonymous consultation identifier, or null for an access event before a consultation exists."
+    },
+    "actorRole": {
+      "type": "string",
+      "enum": [
+        "patient",
+        "clinician",
+        "system",
+        "admin"
+      ],
+      "description": "Role of the actor."
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "consent_captured",
+        "consent_revoked",
+        "link_access",
+        "consultation_deleted",
+        "admin_access"
+      ],
+      "description": "Action recorded."
+    },
+    "targetType": {
+      "type": "string",
+      "enum": [
+        "consultation",
+        "consent",
+        "transcript",
+        "photo",
+        "preference"
+      ],
+      "description": "Type of the affected record."
+    },
+    "targetId": {
+      "type": "string",
+      "description": "Personal data: identifier of the affected record.",
+      "maxLength": 128
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Event time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "actorRole",
+    "action",
+    "targetType",
+    "targetId",
+    "occurredAt"
+  ],
+  "additionalProperties": false
+}

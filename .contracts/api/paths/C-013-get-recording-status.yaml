@@ -1,0 +1,58 @@
+get:
+  x-contract-id: C-013
+  x-contract-status: frozen
+  x-contract-entities: [Recording]
+  operationId: getRecordingStatus
+  summary: Read the consultation recording status.
+  description: |
+    Returns the client-visible `Recording` fields, or `null` when no recording has been uploaded
+    yet. The internal `objectKey` is not exposed.
+  tags: [recording]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  responses:
+    '200':
+      description: Recording status, or null before upload.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [recording]
+            properties:
+              recording:
+                description: Recording status, or null when no recording exists.
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [id, status, durationSeconds, mimeType, sizeBytes, rejectionReason, uploadedAt, expiresAt]
+                    properties:
+                      id:
+                        $ref: '../../schemas/Recording.json#/properties/id'
+                      status:
+                        $ref: '../../schemas/Recording.json#/properties/status'
+                      durationSeconds:
+                        $ref: '../../schemas/Recording.json#/properties/durationSeconds'
+                      mimeType:
+                        $ref: '../../schemas/Recording.json#/properties/mimeType'
+                      sizeBytes:
+                        $ref: '../../schemas/Recording.json#/properties/sizeBytes'
+                      rejectionReason:
+                        $ref: '../../schemas/Recording.json#/properties/rejectionReason'
+                      uploadedAt:
+                        $ref: '../../schemas/Recording.json#/properties/uploadedAt'
+                      expiresAt:
+                        $ref: '../../schemas/Recording.json#/properties/expiresAt'
+                  - type: 'null'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

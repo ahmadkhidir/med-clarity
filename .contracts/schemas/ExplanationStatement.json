@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/explanation-statement.schema.json",
+  "title": "ExplanationStatement",
+  "description": "Sensitive health data: one plain-language statement in an explanation.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous statement identifier."
+    },
+    "explanationId": {
+      "type": "string",
+      "description": "Reference to the Explanation this statement belongs to."
+    },
+    "section": {
+      "type": "string",
+      "enum": [
+        "condition",
+        "tests",
+        "medicines",
+        "follow_up",
+        "warning_signs"
+      ],
+      "description": "Explanation section."
+    },
+    "text": {
+      "type": "string",
+      "description": "Sensitive health data: plain-language statement.",
+      "maxLength": 4000
+    },
+    "position": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Order inside the section."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "explanationId",
+    "section",
+    "text",
+    "position",
+    "createdAt"
+  ],
+  "additionalProperties": false
+}

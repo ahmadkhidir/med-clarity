@@ -1,0 +1,106 @@
+post:
+  x-contract-id: C-012
+  x-contract-status: frozen
+  x-contract-entities: [Recording, Consultation]
+  operationId: uploadRecording
+  summary: Upload a consultation audio recording.
+  description: |
+    Accepts a live recording or uploaded audio file after both consents are captured. Enforces
+    the 10-minute and 25 MB limits and one of the accepted audio MIME types (NFR-020). Stores
+    the audio in the object store, creates a `Recording` with its `objectKey` kept server-side,
+    and moves the `Consultation` to processing when accepted. A recording that fails the speech
+    check or exceeds the duration cap is returned as a `Recording` with `status: rejected` and
+    its `rejectionReason` (FEAT-002, FEAT-003).
+  tags: [recording]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  requestBody:
+    required: true
+    content:
+      multipart/form-data:
+        schema:
+          type: object
+          additionalProperties: false
+          required: [file, durationSeconds, mimeType]
+          properties:
+            file:
+              type: string
+              format: binary
+              description: Transport-only audio bytes. Maximum 25 MB.
+            durationSeconds:
+              $ref: '../../schemas/Recording.json#/properties/durationSeconds'
+            mimeType:
+              $ref: '../../schemas/Recording.json#/properties/mimeType'
+  responses:
+    '201':
+      description: Recording stored, accepted for processing, or rejected with a reason.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [recording]
+            properties:
+              recording:
+                type: object
+                additionalProperties: false
+                required: [id, status, durationSeconds, mimeType, sizeBytes, rejectionReason, uploadedAt, expiresAt]
+                properties:
+                  id:
+                    $ref: '../../schemas/Recording.json#/properties/id'
+                  status:
+                    $ref: '../../schemas/Recording.json#/properties/status'
+                  durationSeconds:
+                    $ref: '../../schemas/Recording.json#/properties/durationSeconds'
+                  mimeType:
+                    $ref: '../../schemas/Recording.json#/properties/mimeType'
+                  sizeBytes:
+                    $ref: '../../schemas/Recording.json#/properties/sizeBytes'
+                  rejectionReason:
+                    $ref: '../../schemas/Recording.json#/properties/rejectionReason'
+                  uploadedAt:
+                    $ref: '../../schemas/Recording.json#/properties/uploadedAt'
+                  expiresAt:
+                    $ref: '../../schemas/Recording.json#/properties/expiresAt'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '403':
+      description: Both patient and clinician consent must be captured before recording starts.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '409':
+      description: A recording already exists for this consultation or the consultation is not in a recordable state.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '413':
+      description: Audio upload exceeds the 25 MB size limit.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '415':
+      description: Audio format is not one of audio/webm, audio/mp4, audio/mpeg, or audio/wav.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '422':
+      description: Required multipart fields are missing or invalid.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

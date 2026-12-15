@@ -1,0 +1,339 @@
+# User Flows
+
+## Flow Inventory
+
+| # | Flow Name | Persona | Entry Point | Outcome | Related Features |
+|---|---|---|---|---|---|
+| 1 | Record a consultation and get the first explanation | Folake Adebayo | Welcome | A grounded explanation with audio and citations | FEAT-001, FEAT-002, FEAT-003, FEAT-004, FEAT-005, FEAT-007, FEAT-008 |
+| 2 | Ask a follow-up and receive a safe answer | Ngozi Nwosu | Consultation Chat | A cited answer or an escalation card | FEAT-005, FEAT-006, FEAT-008, FEAT-009 |
+| 3 | Confirm a medicine from a prescription photo | Hauwa Sani | Consultation Chat | Medicine fields confirmed, flagged, or marked unverified | FEAT-004, FEAT-005, FEAT-010 |
+| 4 | Resume a past consultation | Ngozi Nwosu | History | A past consultation reopened or deleted | FEAT-003, FEAT-005, FEAT-008, FEAT-011 |
+| 5 | Adjust language, reading, and motion preferences | Folake Adebayo | Settings | Preferences applied to the current and new consultations | FEAT-007, FEAT-008, FEAT-012 |
+| 6 | Review the transcript and replay a line | Folake Adebayo | Consultation Chat | A speaker-labelled transcript reviewed, or a line played from the recording | FEAT-003, FEAT-005, FEAT-008 |
+
+## Flow 1: Record a consultation and get the first explanation
+
+**Persona:** Folake Adebayo
+**Entry Point:** Welcome
+**Outcome:** A grounded explanation with audio and citations
+
+### Diagram
+
+```mermaid
+flowchart TD
+    Start([Screen: Welcome]) --> TapStart[Tap Start a consultation]
+    TapStart --> Consent[Screen: Consent]
+    Consent --> ConsentOk{Consent complete?}
+    ConsentOk -- No --> ConsentBlocked[Inline: Consent required or recording blocked]
+    ConsentBlocked --> Start
+    ConsentOk -- Yes --> Record[Screen: Record]
+    Record --> InputChoice{Record live or upload?}
+    InputChoice -- Record live --> RecAction[Tap record]
+    InputChoice -- Upload --> UploadAction[Choose an audio file]
+    RecAction --> RecState[Inline: Recording indicator and timer]
+    RecState --> Stop[Tap stop or reach 10 minutes]
+    Stop --> AudioOk{Audio accepted?}
+    UploadAction --> AudioOk
+    AudioOk -- No --> AudioProblem[Inline: Reason shown and retry]
+    AudioProblem --> Record
+    AudioOk -- Yes --> Chat[Screen: Consultation Chat]
+    Chat --> Processing[Inline: Processing steps]
+    Processing --> Transcribe[API: Transcribe audio]
+    Transcribe --> TranscriptOk{Transcript ready?}
+    TranscriptOk -- No --> TranscriptProblem[Inline: Transcript unavailable and retry]
+    TranscriptProblem --> Transcribe
+    TranscriptOk -- Yes --> Explain[API: Extract instructions and write explanation]
+    Explain --> Explained[Inline: Explanation with citations and audio]
+    Explained --> Next{Listen or change language?}
+    Next -- Play audio --> Play[Inline: Audio plays]
+    Next -- Change language --> LangSheet[Sheet: Language picker]
+    LangSheet --> Translated[Inline: Explanation in new language]
+    Play --> Outcome([Screen: Consultation Chat])
+    Translated --> Outcome
+```
+
+### Walkthrough
+
+**Happy path:**
+
+1. `Welcome` shows the product name, the non-diagnostic boundary, the language control, "Start a consultation", and "Past consultations".
+2. Folake taps "Start a consultation". `Consent` opens with what is recorded, the 24-hour audio retention, the 14-day transcript retention, who can access it, how to delete it, and the consent script.
+3. Folake confirms her consent, and the clinician reads the same screen and approves.
+4. `Record` opens with the live recorder and the upload option. Folake taps record, and the screen shows the recording indicator and timer.
+5. At eight minutes she taps stop. The audio passes the speech check and uploads. `Consultation Chat` opens with the processing steps.
+6. `Consultation Chat` shows "Transcribing", "Building the visit summary", and "Writing the explanation" in order as each API returns.
+7. The explanation appears in five sections: the condition as stated, tests, medicines, follow-up, and warning signs. Each statement has a quote and timestamp or a reference field.
+8. The audio control is visible. Folake taps play and hears the English explanation; she can pause or replay.
+9. Outcome: `Consultation Chat` shows the grounded explanation, citations, and audio.
+
+**Alternate path A: Consent is incomplete.** At step 3, if Folake does not confirm or the clinician declines, `Consent` shows "Consent required" or "Recording blocked", the recorder stays off, and the screen returns to `Welcome`.
+
+**Alternate path B: Upload instead of live recording.** At step 4, Folake chooses "Upload a recording", selects a file within ten minutes, and the flow continues at step 5.
+
+**Alternate path C: Audio is not accepted.** At step 4 or step 5, if the microphone is denied, the file exceeds ten minutes, or no speech is detected, `Record` shows the reason and the retake or upload option, and the flow returns to step 4.
+
+**Alternate path D: Transcript is not ready.** At step 6, if transcription fails or the device is offline, `Consultation Chat` shows "Transcript unavailable" with a retry control and produces no explanation until the transcript is ready.
+
+**Alternate path E: Change language instead of playing audio.** At step 8, if Folake opens the `Language picker`, chooses Yoruba, and applies it, the explanation reloads in Yoruba with the original quotes and their translations. The audio control states that Yoruba audio is unavailable and offers English audio. If translation fails, the explanation stays in English and a retry notice appears.
+
+### States & Overlays Referenced
+
+| Screen or Overlay | States |
+|---|---|
+| Welcome | First visit, returning visit |
+| Consent | Awaiting patient, awaiting clinician, approved, declined |
+| Record | Ready, recording, paused, upload, microphone denied, no speech, over ten minutes, offline |
+| Consultation Chat | Processing, explanation, transcript unavailable, expired link, offline, audio error |
+| Language picker | Open, language selected, audio unavailable, translation failed |
+
+## Flow 2: Ask a follow-up and receive a safe answer
+
+**Persona:** Ngozi Nwosu
+**Entry Point:** Consultation Chat
+**Outcome:** A cited answer or an escalation card
+
+### Diagram
+
+```mermaid
+flowchart TD
+    Start([Screen: Consultation Chat]) --> Ask[Type or speak a question]
+    Ask --> Service{Service available?}
+    Service -- No --> Retry[Inline: Retry message]
+    Retry --> Ask
+    Service -- Yes --> Classify{Question type}
+    Classify -- Answerable --> Answer[Inline: Answer with citation]
+    Answer --> Cite[Tap citation]
+    Cite --> Evidence[Sheet: Evidence]
+    Evidence --> End([Screen: Consultation Chat])
+    Classify -- Unclear --> Escalate[Inline: Escalation card]
+    Classify -- Out of scope --> Escalate
+    Classify -- Emergency --> Emergency[Inline: Emergency card]
+    Escalate --> End
+    Emergency --> End
+```
+
+### Walkthrough
+
+**Happy path:**
+
+1. `Consultation Chat` shows the explanation. Ngozi types, "Did the doctor say to take the medicine before or after food?"
+2. The agent classifies the question as answerable and returns an answer with a quote and timestamp from the transcript.
+3. Ngozi taps the citation. `Evidence` opens as a sheet on mobile, phablet, and tablet, showing the transcript line and its audio control; on desktop the evidence pane highlights the line.
+4. She closes the sheet and returns to the conversation. She can tap play to hear the answer.
+5. If she asks in Pidgin, the answer is in Pidgin and the citation stays in the original language.
+6. Outcome: a grounded answer with its source.
+
+**Alternate path A: The question is unclear.** At step 2, if the answer depends on a segment marked unclear or the visit does not contain it, the agent shows the escalation card with what to ask the clinician and generates no answer.
+
+**Alternate path B: The question is out of scope.** At step 2, if Ngozi asks for a diagnosis or whether to stop a medicine, the agent refuses and shows the escalation card with the pharmacist or clinician action.
+
+**Alternate path C: Emergency phrase.** At step 2, if the question contains an emergency phrase, the agent stops the explanation and shows the emergency card with the local emergency number.
+
+**Alternate path D: Service is unavailable.** At step 2, if the request fails, the message shows an inline retry, no answer is added, and the existing explanation stays.
+
+### States & Overlays Referenced
+
+| Screen or Overlay | States |
+|---|---|
+| Consultation Chat | Explanation, answer, escalation card, emergency card, offline |
+| Evidence | Sheet on Mobile, Phablet, and Tablet; side pane on Desktop; open, transcript line, audio playing |
+
+## Flow 3: Confirm a medicine from a prescription photo
+
+**Persona:** Hauwa Sani
+**Entry Point:** Consultation Chat
+**Outcome:** Medicine fields confirmed, flagged, or marked unverified
+
+### Diagram
+
+```mermaid
+flowchart TD
+    Start([Screen: Consultation Chat]) --> AddPhoto[Tap add prescription photo]
+    AddPhoto --> PhotoSheet[Sheet: Prescription photo]
+    PhotoSheet --> Choose[Take or choose a photo]
+    Choose --> Service{Service available?}
+    Service -- No --> Retry[Inline: Retry message]
+    Retry --> Choose
+    Service -- Yes --> Readable{Photo readable?}
+    Readable -- No --> Retake[Inline: Ask for a clearer photo or manual entry]
+    Retake --> PhotoSheet
+    Readable -- Yes --> Fields[Inline: Show name, strength, and dose]
+    Fields --> Matches{Matches the visit?}
+    Matches -- Yes --> Confirm[Tap confirm]
+    Matches -- No --> Mismatch[Inline: Flag mismatch and ask which one]
+    Mismatch --> Confirm
+    Confirm --> Reference{Medicine in reference set?}
+    Reference -- Yes --> Confirmed[Inline: Medicine confirmed]
+    Reference -- No --> Unverified[Inline: Marked unverified]
+    Confirmed --> Outcome([Screen: Consultation Chat])
+    Unverified --> Outcome
+```
+
+### Walkthrough
+
+**Happy path:**
+
+1. `Consultation Chat` shows the explanation. Hauwa taps "Add prescription photo".
+2. `Prescription photo` opens as a sheet. She takes or chooses a clear photo.
+3. The sheet shows the medicine name, strength, and printed dose for confirmation.
+4. The fields match the medicine named in the visit. Hauwa taps confirm.
+5. The medicine is in the reference set. `Consultation Chat` shows "Medicine confirmed" and keeps the dose explanation.
+6. Outcome: the medicine details are confirmed against the photo and the visit.
+
+**Alternate path A: Photo is unreadable.** At step 3, if the photo is blurry or handwritten, the sheet asks for a clearer photo or manual entry and guesses no fields.
+
+**Alternate path B: Photo does not match the visit.** At step 4, if the photo names a different medicine or dose, `Consultation Chat` flags the mismatch and asks which one the clinician prescribed; Hauwa confirms one before the flow continues.
+
+**Alternate path C: Medicine is outside the reference set.** At step 5, if the medicine has no reference entry, `Consultation Chat` shows the printed name marked unverified and adds no dose explanation.
+
+**Alternate path D: Service is unavailable.** At step 2, if the upload fails, the sheet shows a retry and no fields appear.
+
+### States & Overlays Referenced
+
+| Screen or Overlay | States |
+|---|---|
+| Consultation Chat | Explanation, medicine fields, mismatch, confirmed, unverified, offline |
+| Prescription photo | Open, camera, upload, unreadable, retry |
+
+## Flow 4: Resume a past consultation
+
+**Persona:** Ngozi Nwosu
+**Entry Point:** History
+**Outcome:** A past consultation reopened or deleted
+
+### Diagram
+
+```mermaid
+flowchart TD
+    Start([Screen: History]) --> Service{Service available?}
+    Service -- No --> Retry[Inline: Retry message]
+    Retry --> Start
+    Service -- Yes --> Exists{Any saved consultations?}
+    Exists -- No --> Empty[Inline: Empty state with start action]
+    Empty --> Welcome([Screen: Welcome])
+    Exists -- Yes --> Open[Tap a consultation]
+    Open --> Chat[Screen: Consultation Chat]
+    Chat --> Delete[Tap delete consultation]
+    Delete --> ConfirmSheet[Sheet: Delete confirmation]
+    ConfirmSheet --> Confirm{Confirm deletion?}
+    Confirm -- No --> Chat
+    Confirm -- Yes --> Deleted[Inline: Consultation deleted]
+    Deleted --> Start
+```
+
+### Walkthrough
+
+**Happy path:**
+
+1. Ngozi opens `History`. The list shows her mother's saved consultation with the date, the medicines mentioned, and the follow-up date.
+2. She taps the row. `Consultation Chat` opens with the transcript, explanation, citations, and audio restored.
+3. Outcome: the past consultation is reopened.
+
+**Alternate path A: No saved consultations.** At step 1, if the list is empty, `History` shows an empty state with a "Start a consultation" action that leads to `Welcome`. Consultations older than the 14-day retention are absent and the footer states the retention period.
+
+**Alternate path B: Delete a consultation.** At step 2, if Ngozi taps delete, `Delete confirmation` opens. Confirming removes the consultation and returns to `History` with a deleted notice; cancelling returns to `Consultation Chat`.
+
+**Alternate path C: Service is unavailable.** At step 1, if the service fails, `History` shows an inline retry and no rows, because transcripts are not stored on the device.
+
+### States & Overlays Referenced
+
+| Screen or Overlay | States |
+|---|---|
+| History | Loading, list, empty, offline, deleted |
+| Consultation Chat | Reopened, expired link |
+| Delete confirmation | Open, confirmed, cancelled |
+
+## Flow 5: Adjust language, reading, and motion preferences
+
+**Persona:** Folake Adebayo
+**Entry Point:** Settings
+**Outcome:** Preferences applied to the current and new consultations
+
+### Diagram
+
+```mermaid
+flowchart TD
+    Start([Screen: Settings]) --> Change[Change language, text size, contrast, autoplay, or reduce motion]
+    Change --> Service{Service available?}
+    Service -- No --> Retry[Inline: Save failed and retry]
+    Retry --> Change
+    Service -- Yes --> AudioOk{Language has audio?}
+    AudioOk -- No --> AudioOff[Inline: Audio disabled with reason]
+    AudioOk -- Yes --> Preview[Inline: Preview updates with audio control]
+    AudioOff --> Applied[Inline: Preferences applied]
+    Preview --> Applied
+    Applied --> Back[Tap back to consultation]
+    Back --> Outcome([Screen: Consultation Chat])
+```
+
+### Walkthrough
+
+**Happy path:**
+
+1. Folake opens `Settings` from the chat.
+2. She chooses Yoruba. The language has no audio voice, so the audio control is disabled with the reason.
+3. She moves text size to Large, turns on high contrast, turns off autoplay, and turns on reduce motion. The preview updates and looping motion is replaced by its static frame.
+4. She taps back. `Consultation Chat` reloads the explanation in Yoruba with the new text size, contrast, and motion setting.
+5. Outcome: the preferences apply to the current explanation and to new consultations.
+
+**Alternate path A: Language has audio.** At step 2, if she chooses English or Hausa, the audio control stays enabled and the preview shows the play control.
+
+**Alternate path B: Service is unavailable.** At step 2, if the preference cannot be saved, `Settings` shows an inline save error, keeps the previous preference, and offers retry.
+
+### States & Overlays Referenced
+
+| Screen or Overlay | States |
+|---|---|
+| Settings | Default, language selected, text size preview, contrast preview, autoplay, reduce motion, save error, offline |
+| Consultation Chat | Reloaded with preferences |
+
+## Flow 6: Review the transcript and replay a line
+
+**Persona:** Folake Adebayo
+**Entry Point:** Consultation Chat
+**Outcome:** A speaker-labelled transcript reviewed, or a line played from the recording
+
+### Diagram
+
+```mermaid
+flowchart TD
+    Start([Screen: Consultation Chat]) --> OpenTranscript[Tap Transcript]
+    OpenTranscript --> Transcript[Inline: Speaker-labelled transcript with timestamps]
+    Transcript --> Select{Select a line?}
+    Select -- Clear line --> AudioOk{Audio within 24 hours?}
+    Select -- Unclear line --> Notice[Inline: Marked unclear]
+    Notice --> AudioOk
+    Select -- Back to explanation --> Outcome([Screen: Consultation Chat])
+    AudioOk -- Yes --> Play[API: Load audio segment]
+    Play --> Playing[Inline: Audio plays from that point]
+    Playing --> Outcome
+    AudioOk -- No --> Expired[Inline: Audio expired, transcript only]
+    Expired --> Outcome
+```
+
+### Walkthrough
+
+**Happy path:**
+
+1. `Consultation Chat` shows the explanation. Folake taps the Transcript tab.
+2. The transcript shows each segment with its speaker, timestamp, and text. Segments below the confidence threshold are marked "Unclear".
+3. Folake taps a clear clinician line. The audio plays from that timestamp, with pause and replay.
+4. Outcome: she hears the clinician's exact words while the line stays highlighted.
+
+**Alternate path A: Unclear line.** At step 3, if she taps a line marked "Unclear", the marker stays, a note says the words were not heard clearly, and playback runs if audio remains. The explanation does not treat the line as confirmed.
+
+**Alternate path B: Audio expired.** At step 3, if more than 24 hours have passed since the recording, the line shows "Audio expired. The transcript is kept for 14 days." No audio plays and the text remains.
+
+**Alternate path C: Back to explanation.** At step 2, if she taps "Back to explanation", `Consultation Chat` returns to the explanation view.
+
+### States & Overlays Referenced
+
+| Screen or Overlay | States |
+|---|---|
+| Consultation Chat | Explanation, transcript, line selected, audio playing, audio expired, unclear line, offline |
+
+## Global Flows
+
+- **Signed link gate.** A consultation URL opened after the 14-day retention or after consent revocation shows the `Consultation Chat` expired state with a link to `Welcome`; no transcript or audio is shown. There is no login screen, and a link is scoped to one consultation.
+- **Error recovery.** A server error shows an inline error with a retry control on `Consultation Chat` or `History`. An expired or revoked link shows the expired state and routes to `Welcome`. A lost connection pauses recording, shows an offline banner, and retries the upload when the connection returns. The browser never stores a transcript offline.
+- **Consent revocation.** From `Consultation Chat` or `Settings`, the patient opens "Revoke consent". `Delete confirmation` explains that audio and transcript are deleted within 24 hours. Confirming deletes the consultation, shows a deleted notice, and returns to `Welcome`; cancelling keeps the consultation.

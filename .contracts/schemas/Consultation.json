@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/consultation.schema.json",
+  "title": "Consultation",
+  "description": "Sensitive health data: one consultation and its lifecycle state.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous consultation identifier."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "consent_pending",
+        "recording",
+        "processing",
+        "ready",
+        "failed",
+        "deleted"
+      ],
+      "description": "Current stage of the consultation."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last state change (UTC)."
+    },
+    "followUpDate": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Sensitive health data: follow-up date stated in the visit, or null.",
+      "format": "date"
+    },
+    "retentionExpiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the transcript, explanation, messages, medicine check fields, and access links are deleted, 14 days after recording."
+    }
+  },
+  "required": [
+    "id",
+    "status",
+    "createdAt",
+    "updatedAt",
+    "followUpDate",
+    "retentionExpiresAt"
+  ],
+  "additionalProperties": false
+}

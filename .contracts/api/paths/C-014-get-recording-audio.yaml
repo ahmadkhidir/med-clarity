@@ -1,0 +1,78 @@
+get:
+  x-contract-id: C-014
+  x-contract-status: frozen
+  x-contract-entities: [Recording]
+  operationId: getRecordingAudio
+  summary: Stream the consultation recording for playback.
+  description: |
+    Streams the consultation audio so the client can play the explanation recording or seek to a
+    transcript segment's `startSeconds`. Audio is available only until the recording's
+    `expiresAt` (24 hours after transcript); after that the endpoint returns `410`, and the
+    client shows "Audio expired. The transcript is kept for 14 days." (FEAT-003, FEAT-008,
+    NFR-035). Supports byte-range requests for seeking.
+  tags: [recording]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+    - name: Range
+      in: header
+      required: false
+      description: Transport-only byte range for seeking within the audio.
+      schema:
+        type: string
+  responses:
+    '200':
+      description: Full consultation audio stream.
+      headers:
+        Accept-Ranges:
+          description: Transport-only range support marker.
+          schema:
+            type: string
+            enum: [bytes]
+      content:
+        audio/webm:
+          schema:
+            type: string
+            format: binary
+        audio/mp4:
+          schema:
+            type: string
+            format: binary
+        audio/mpeg:
+          schema:
+            type: string
+            format: binary
+        audio/wav:
+          schema:
+            type: string
+            format: binary
+    '206':
+      description: Partial audio stream for the requested byte range.
+      content:
+        audio/webm:
+          schema:
+            type: string
+            format: binary
+        audio/mp4:
+          schema:
+            type: string
+            format: binary
+        audio/mpeg:
+          schema:
+            type: string
+            format: binary
+        audio/wav:
+          schema:
+            type: string
+            format: binary
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

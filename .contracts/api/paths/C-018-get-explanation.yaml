@@ -1,0 +1,82 @@
+get:
+  x-contract-id: C-018
+  x-contract-status: frozen
+  x-contract-entities: [Explanation, ExplanationStatement, ExplanationCitation]
+  operationId: getExplanation
+  summary: Read a grounded explanation with statements and citations.
+  description: |
+    Returns the `Explanation` for the requested language, with its `ExplanationStatement`
+    records in section order (condition, tests, medicines, follow_up, warning_signs) and
+    position ascending, each carrying its `ExplanationCitation` records. Every statement carries
+    at least one citation; unsupported statements are omitted and an uncovered section is
+    returned with no statements (FEAT-005). When `language` is omitted, the consultation's
+    source-language explanation is returned.
+  tags: [explanation]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+    - name: language
+      in: query
+      required: false
+      description: Language version of the explanation to return; omitted returns the source-language version.
+      schema:
+        $ref: '../../schemas/Explanation.json#/properties/language'
+  responses:
+    '200':
+      description: Explanation with statements and citations.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [explanation, statements]
+            properties:
+              explanation:
+                $ref: '../../schemas/Explanation.json'
+              statements:
+                type: array
+                description: Statements ordered by section (condition, tests, medicines, follow_up, warning_signs) then position ascending.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id, explanationId, section, text, position, createdAt, citations]
+                  properties:
+                    id:
+                      $ref: '../../schemas/ExplanationStatement.json#/properties/id'
+                    explanationId:
+                      $ref: '../../schemas/ExplanationStatement.json#/properties/explanationId'
+                    section:
+                      $ref: '../../schemas/ExplanationStatement.json#/properties/section'
+                    text:
+                      $ref: '../../schemas/ExplanationStatement.json#/properties/text'
+                    position:
+                      $ref: '../../schemas/ExplanationStatement.json#/properties/position'
+                    createdAt:
+                      $ref: '../../schemas/ExplanationStatement.json#/properties/createdAt'
+                    citations:
+                      type: array
+                      minItems: 1
+                      description: Transcript or medicine-reference citations supporting this statement.
+                      items:
+                        $ref: '../../schemas/ExplanationCitation.json'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      description: Consultation not found, or no explanation exists yet in the requested language.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '409':
+      description: Explanation is not ready or generation failed and requires retry.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

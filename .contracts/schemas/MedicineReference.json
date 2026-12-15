@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/medicine-reference.schema.json",
+  "title": "MedicineReference",
+  "description": "Public medicine reference data for one medicine.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable reference identifier."
+    },
+    "genericName": {
+      "type": "string",
+      "description": "Generic medicine name."
+    },
+    "brandNames": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Brand names listed for this medicine."
+    },
+    "strength": {
+      "type": "string",
+      "description": "Reference strength."
+    },
+    "form": {
+      "type": "string",
+      "description": "Dosage form."
+    },
+    "uses": {
+      "type": "string",
+      "description": "Reference text for what the medicine is used for.",
+      "maxLength": 2000
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Reference warning statements."
+    },
+    "dose": {
+      "type": "string",
+      "description": "Reference dose text.",
+      "maxLength": 1000
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "openFDA",
+        "NEML 2020"
+      ],
+      "description": "Source of the reference record."
+    },
+    "sourceVersion": {
+      "type": "string",
+      "description": "Version of the source data."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last refresh time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "genericName",
+    "brandNames",
+    "strength",
+    "form",
+    "uses",
+    "warnings",
+    "dose",
+    "source",
+    "sourceVersion",
+    "updatedAt"
+  ],
+  "additionalProperties": false
+}

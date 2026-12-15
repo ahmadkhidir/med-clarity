@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/explanation.schema.json",
+  "title": "Explanation",
+  "description": "Sensitive health data: one language version of a consultation explanation.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous explanation identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this explanation belongs to."
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "en-NG",
+        "pcm",
+        "ha",
+        "yo",
+        "ig"
+      ],
+      "description": "One of the five supported languages."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last state change (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "language",
+    "createdAt",
+    "updatedAt"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/access-link.schema.json",
+  "title": "AccessLink",
+  "description": "Personal data: a signed link that grants access to one consultation.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous access link identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this link opens."
+    },
+    "tokenHash": {
+      "type": "string",
+      "description": "Personal data: hash of the signed consultation link token.",
+      "maxLength": 128
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "End of the 14-day retention period."
+    },
+    "revokedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the link was revoked, or null."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "tokenHash",
+    "expiresAt",
+    "revokedAt",
+    "createdAt"
+  ],
+  "additionalProperties": false
+}

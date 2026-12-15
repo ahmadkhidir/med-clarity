@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/summary-item.schema.json",
+  "title": "SummaryItem",
+  "description": "Sensitive health data: one item in a visit summary section.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous summary item identifier."
+    },
+    "summaryId": {
+      "type": "string",
+      "description": "Reference to the VisitSummary this item belongs to."
+    },
+    "section": {
+      "type": "string",
+      "enum": [
+        "condition",
+        "tests",
+        "medicines",
+        "follow_up",
+        "warning_signs"
+      ],
+      "description": "Summary section."
+    },
+    "text": {
+      "type": "string",
+      "description": "Sensitive health data: item text.",
+      "maxLength": 2000
+    },
+    "position": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Order inside the section."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "summaryId",
+    "section",
+    "text",
+    "position",
+    "createdAt"
+  ],
+  "additionalProperties": false
+}

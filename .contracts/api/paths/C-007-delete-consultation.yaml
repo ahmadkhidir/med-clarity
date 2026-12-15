@@ -1,0 +1,39 @@
+delete:
+  x-contract-id: C-007
+  x-contract-status: frozen
+  x-contract-entities: [Consultation, AuditEvent]
+  operationId: deleteConsultation
+  summary: Delete a consultation and its stored content.
+  description: |
+    Marks the `Consultation` as `deleted`, revokes its access links, purges audio and transcript
+    within 24 hours, and appends an `AuditEvent` with action `consultation_deleted`. A deleted
+    consultation cannot be reopened (FEAT-011). This is the user-deletion action from
+    Consultation Chat and History; consent revocation is C-011.
+  tags: [consultations]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  responses:
+    '200':
+      description: Consultation marked deleted.
+      content:
+        application/json:
+          schema:
+            $ref: '../../schemas/Consultation.json'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '409':
+      description: Consultation is already deleted or cannot be deleted from its current state.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

@@ -1,0 +1,33 @@
+get:
+  x-contract-id: C-006
+  x-contract-status: frozen
+  x-contract-entities: [Consultation]
+  operationId: getConsultation
+  summary: Read one consultation's lifecycle state.
+  description: |
+    Returns the `Consultation` record for the signed link or consent session. Clients poll this
+    endpoint to track `consent_pending`, `recording`, `processing`, `ready`, `failed`, and
+    `deleted` states. An expired or revoked link returns `410` so the client shows the Expired
+    state (NFR-021).
+  tags: [consultations]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  responses:
+    '200':
+      description: Consultation record.
+      content:
+        application/json:
+          schema:
+            $ref: '../../schemas/Consultation.json'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

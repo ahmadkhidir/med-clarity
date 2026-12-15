@@ -1,0 +1,40 @@
+post:
+  x-contract-id: C-009
+  x-contract-status: frozen
+  x-contract-entities: [ConsentRecord]
+  operationId: capturePatientConsent
+  summary: Record the patient's consent for recording.
+  description: |
+    Creates the consultation's `ConsentRecord` if needed and records the patient's approval with
+    the server UTC time in `patientConsentedAt` and `patientConsented` set to true. The
+    `consentMethod` starts as `screen`; it becomes `mixed` when the clinician later approves or
+    is approved via the spoken method (FEAT-001). The recorder stays off until the clinician
+    also approves.
+  tags: [consent]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  responses:
+    '200':
+      description: Patient consent recorded.
+      content:
+        application/json:
+          schema:
+            $ref: '../../schemas/ConsentRecord.json'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '409':
+      description: Consent cannot be captured because it was declined or revoked, or the recording already started.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

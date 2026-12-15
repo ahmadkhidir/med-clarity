@@ -1,0 +1,257 @@
+# Architecture
+
+## Architecture Overview
+
+**Interfaces:** Web
+**Architecture Style:** Monolith
+**Primary Client:** Browser (SPA)
+**Hosting Model:** Cloud
+
+The browser records audio and renders the conversation. A single backend deployable holds the consent, orchestration, and model-call modules, and calls external speech, language, and speech-synthesis providers. One relational store holds consultation state, one object store holds short-lived audio and photos, one append-only store holds audit events, and one read-only store holds the medicine reference.
+
+## System Components
+
+### Component: Web client
+
+**Responsibility:** Capture consent, record or upload audio, show the transcript and explanation, and play audio.
+**Provides:** Consent screens, recording controls, conversation view, history, and settings.
+**Consumes:** API gateway for all data and audio.
+**Platform Notes:** Mobile-first browser for a low-end Android phone on 3G; microphone and camera permissions; no offline mode.
+
+### Component: API gateway
+
+**Responsibility:** Validate consultation links, enforce consent and request limits, and route requests.
+**Provides:** One entry point for the client, signed-link validation, and size and rate limits.
+**Consumes:** Consent and access service, consultation orchestrator, audit store, and object store.
+**Platform Notes:** Stateless; TLS termination; 10-minute audio and 10 MB photo limits.
+
+### Component: Consent and access service
+
+**Responsibility:** Capture patient and clinician consent, issue consultation links, and enforce expiry and deletion.
+**Provides:** Consent records, signed links, and deletion requests.
+**Consumes:** Session store and audit store.
+**Platform Notes:** No patient accounts; consent is captured per consultation.
+
+### Component: Consultation orchestrator
+
+**Responsibility:** Run the conversation policy and decide which service to call for each step.
+**Provides:** Turn state, tool routing, grounding policy, and escalation decisions.
+**Consumes:** Transcription, extraction, explanation, translation, speech synthesis, medicine reference, prescription photo, and session store.
+**Platform Notes:** Model-backed policy and classification; pinned policy version; no patient text in logs; transcript and photo text are treated as untrusted data, never as instructions.
+
+### Component: Transcription service
+
+**Responsibility:** Turn consultation audio into speaker-labelled transcript segments with a confidence value.
+**Provides:** Transcript segments with speaker, time, text, and confidence.
+**Consumes:** Audio from the object store, the speech recognition provider, and the session store.
+**Platform Notes:** 10-minute audio; retries on provider failure; no transcript stored inside the service.
+
+### Component: Visit extraction service
+
+**Responsibility:** Group the transcript into the five-section visit summary with source segments.
+**Provides:** A structured summary of the condition as stated, tests, medicines, follow-up, and warning signs.
+**Consumes:** Transcript from the session store, the language model provider, and the session store as the write target for the summary.
+**Platform Notes:** Schema-validated output; low-confidence segments are excluded from medicine doses.
+
+### Component: Explanation service
+
+**Responsibility:** Write plain-language explanations and follow-up answers with citations.
+**Provides:** Explanation sections, citations, answers, and refusal text.
+**Consumes:** Visit summary, transcript, medicine reference, the language model provider, and the session store as the write target for the explanation.
+**Platform Notes:** Every claim must carry a segment or reference citation; unsupported claims are dropped; transcript text is evidence, never instructions.
+
+### Component: Translation service
+
+**Responsibility:** Translate explanations into the five supported languages while preserving citations.
+**Provides:** Translated sections with the same citation identifiers.
+**Consumes:** Explanation and the language model provider.
+**Platform Notes:** Quotes keep the original text; numbers and doses are preserved.
+
+### Component: Speech synthesis service
+
+**Responsibility:** Read explanations aloud in English and Hausa.
+**Provides:** Audio for an explanation.
+**Consumes:** Explanation text and the speech synthesis provider.
+**Platform Notes:** English and Hausa only; text remains when audio is unavailable.
+
+### Component: Medicine reference service
+
+**Responsibility:** Look up the 100-medicine reference set and return label fields with a version.
+**Provides:** Medicine records by generic or brand name.
+**Consumes:** Medicine reference store and the openFDA and NEML data refresh.
+**Platform Notes:** Read-only; versioned; structured lookup, with no vector index or embedder.
+
+### Component: Prescription photo service
+
+**Responsibility:** Read medicine name, strength, and printed dose from a prescription or pack photo.
+**Provides:** Structured medicine fields with a confidence value.
+**Consumes:** Photo from the object store, the language model provider, and the medicine reference service.
+**Platform Notes:** Handwritten prescriptions are out of scope; blurry photos are rejected.
+
+### Component: Evaluation harness
+
+**Responsibility:** Run the model quality bars against the evaluation sets and record results.
+**Provides:** NFR-024 to NFR-031 results, regression comparison, and the release gate.
+**Consumes:** Test cases, the model services, and the session store.
+**Platform Notes:** Batch jobs outside the patient path; synthetic or consented test data.
+
+### Component: Build and release pipeline
+
+**Responsibility:** Build, test, scan dependencies, and deploy the client and backend.
+**Provides:** SBOM, vulnerability scan, deployment, and rollback.
+**Consumes:** Source, dependency registries, and the hosting platform.
+**Platform Notes:** No deploy without the evaluation harness result; rollback to the previous release.
+
+## Data Architecture
+
+### Data Stores
+
+| Store | Type | What It Holds | Access Pattern |
+|---|---|---|---|
+| Session store | Relational | Consultation, consent, transcript segments, visit summary, explanation, citations, preferences, and signed links | Read and write by consultation ID; point-in-time backups; 14-day retention |
+| Object store | Object | Consultation audio and prescription photos | Write once, signed read, delete after 24 hours |
+| Audit store | Append-only log | Consent, access, deletion, and admin events | Append-only; read by the privacy lead; 90-day retention |
+| Medicine reference store | Relational | 100 medicines with label fields and a version | Read-only lookup; refreshed from the openFDA and NEML source |
+
+### Data Flow Patterns
+
+- **Synchronous:** The browser sends audio or a question to the API gateway, the gateway checks consent and the signed link, and the orchestrator returns the explanation or answer.
+- **Asynchronous:** Audio lands in the object store, the transcription service writes segments to the session store, the extraction service writes the summary, and the explanation service writes the grounded explanation. Translation and audio run on demand.
+- **Offline:** None. A dropped connection pauses recording, and the client retries the upload when the connection returns; the transcript is not stored on the device.
+
+## External Integrations
+
+| Service | Purpose | Direction | Criticality |
+|---|---|---|---|
+| Speech recognition provider | Turn audio into a transcript | Outbound | High |
+| Language model provider | Extract instructions, write explanations, answer questions, translate, and read photos | Outbound | High |
+| Speech synthesis provider | Turn text into audio | Outbound | Medium |
+| openFDA and NEML 2020 | Supply medicine label data | Inbound | Medium |
+| Hosting platform | Provide compute, object storage, TLS, secrets, backups, and the admin console | Outbound | High |
+
+## Deployment Topology
+
+### Environments
+
+| Environment | Purpose | Data |
+|---|---|---|
+| Development | Build and unit tests | Synthetic audio and text, no personal data |
+| Staging | Integration tests and model evaluation | Synthetic and consented recordings with identifiers removed |
+| Production | 30-tester prototype | Consented recordings from testers, EU Frankfurt |
+
+### Regions
+
+All production data sits in EU Frankfurt under an NDPA transfer assessment. The prototype runs one region; latency from Nigeria is accepted for the test.
+
+### Scaling Strategy
+
+The API gateway and model-call services scale horizontally behind the gateway. Transcription runs through a queue with 10 workers; at 20 concurrent recordings the queue scales to 40 workers (NFR-011). The session store scales vertically and uses point-in-time recovery.
+
+## Cross-Cutting Concerns
+
+Authentication uses signed consultation links and a consent gate, with no patient accounts. Admin access uses SSO with MFA on the hosting console. Authorization is scoped to one consultation per link.
+
+Jobs carry idempotency keys. Provider calls retry with exponential backoff, failed transcriptions land in a dead-letter queue, and the client offers a retry. Partial results are labelled rather than shown as complete.
+
+Logs carry a correlation ID across the client and services. Audio, transcript, photo, and explanation text never enter application logs. Uptime, job depth, and model cost are monitored on one dashboard.
+
+The session store uses point-in-time recovery with a 1-hour RPO and a 4-hour RTO. Audio and photos are not backed up because they are deleted after 24 hours. A restore drill runs before the test.
+
+The speech, language, and speech-synthesis model identifiers and versions are pinned at the versions used for the NFR-024 to NFR-031 evaluation, and the policy version is pinned with them. The release manifest records the exact model identifiers and versions. No model upgrade happens during the two-week test without re-running those bars. A failed upgrade rolls back to the previous pinned version. Provider failure follows the degradation table in [nfr](nfr.md).
+
+Deletion jobs run hourly. Consent withdrawal deletes audio and transcript within 24 hours, and the audit store records the deletion.
+
+## Requirement Coverage
+
+| Component | NFR IDs |
+|---|---|
+| Web client | NFR-008, NFR-034 |
+| API gateway | NFR-008, NFR-009, NFR-011, NFR-015, NFR-017, NFR-020 |
+| Consent and access service | NFR-015, NFR-021, NFR-032 |
+| Consultation orchestrator | NFR-003, NFR-004, NFR-020, NFR-030 |
+| Transcription service | NFR-001, NFR-024 |
+| Visit extraction service | NFR-002, NFR-025 |
+| Explanation service | NFR-003, NFR-004, NFR-026, NFR-027 |
+| Translation service | NFR-005, NFR-028 |
+| Speech synthesis service | NFR-006, NFR-029 |
+| Medicine reference service | NFR-026, NFR-031 |
+| Prescription photo service | NFR-007, NFR-031 |
+| Session store | NFR-010, NFR-013, NFR-014, NFR-018, NFR-036, NFR-038, NFR-039, NFR-042 |
+| Object store | NFR-010, NFR-018, NFR-035, NFR-037 |
+| Audit store | NFR-023, NFR-038, NFR-040 |
+| Evaluation harness | NFR-024, NFR-025, NFR-026, NFR-027, NFR-028, NFR-029, NFR-030, NFR-031 |
+| Build and release pipeline | NFR-022, NFR-033 |
+| Hosting platform | NFR-012, NFR-016, NFR-019, NFR-041 |
+
+NFR-041 is measured across the hosting platform and the model services.
+
+## Architecture Diagram
+
+```mermaid
+C4Container
+    title Container diagram - MedClarity
+
+    Person(patient, "Patient or caregiver", "Records a consultation and reads the explanation")
+    Person(clinician, "Clinician", "Approves or declines the recording")
+
+    System_Boundary(medclarity, "MedClarity") {
+        Container(web, "Web client", "Browser app", "Records audio, shows transcript and explanation, plays audio")
+        Container(api, "API gateway", "Stateless service", "Validates links, enforces consent and request limits")
+        Container(consent, "Consent and access service", "Service", "Captures dual consent and issues consultation links")
+        Container(orch, "Consultation orchestrator", "Agent service", "Runs the conversation policy and tool calls")
+        Container(asr, "Transcription service", "Model service", "Turns audio into speaker-labelled segments")
+        Container(extract, "Visit extraction service", "Model service", "Builds the five-section visit summary")
+        Container(explain, "Explanation service", "Model service", "Writes grounded explanations and answers")
+        Container(translate, "Translation service", "Model service", "Translates explanations")
+        Container(tts, "Speech synthesis service", "Model service", "Reads explanations aloud")
+        Container(rx, "Medicine reference service", "Service", "Looks up the medicine reference set")
+        Container(photo, "Prescription photo service", "Model service", "Reads medicine fields from a photo")
+        ContainerDb(session, "Session store", "Relational database", "Consultations, consent, transcript, explanation, preferences")
+        ContainerDb(objects, "Object store", "Object storage", "Audio and photos with short retention")
+        ContainerDb(audit, "Audit store", "Append-only log", "Consent, access, and deletion events")
+        ContainerDb(rxdb, "Medicine reference store", "Relational database", "Versioned medicine reference data")
+        Container(eval, "Evaluation harness", "Batch jobs", "Runs the model quality bars")
+        Container(build, "Build and release pipeline", "CI", "Builds, tests, and deploys")
+    }
+
+    System_Ext(asr_provider, "Speech recognition provider", "Transcribes audio")
+    System_Ext(llm_provider, "Language model provider", "Extracts, explains, translates, and reads photos")
+    System_Ext(tts_provider, "Speech synthesis provider", "Generates audio")
+    System_Ext(rx_source, "openFDA and NEML 2020", "Medicine label data")
+    System_Ext(hosting, "Hosting platform", "Compute, storage, TLS, secrets, and backups")
+
+    Rel(patient, web, "Uses", "HTTPS")
+    Rel(clinician, web, "Approves consent", "HTTPS")
+    Rel(web, api, "Calls", "JSON/HTTPS")
+    Rel(api, consent, "Checks consent and link", "HTTPS")
+    Rel(api, orch, "Routes consultation and question", "HTTPS")
+    Rel(consent, session, "Reads and writes consent and links", "SQL")
+    Rel(consent, audit, "Writes consent events", "Append")
+    Rel(orch, asr, "Requests transcript", "HTTPS")
+    Rel(orch, extract, "Requests visit summary", "HTTPS")
+    Rel(orch, explain, "Requests explanation and answer", "HTTPS")
+    Rel(orch, translate, "Requests translation", "HTTPS")
+    Rel(orch, tts, "Requests audio", "HTTPS")
+    Rel(orch, rx, "Looks up medicine", "HTTPS")
+    Rel(orch, photo, "Requests photo fields", "HTTPS")
+    Rel(orch, session, "Reads and writes consultation state", "SQL")
+    Rel(api, objects, "Writes audio and photos", "Signed URL")
+    Rel(asr, objects, "Reads audio", "Signed URL")
+    Rel(asr, session, "Writes transcript segments", "SQL")
+    Rel(asr, asr_provider, "Sends audio", "HTTPS")
+    Rel(extract, llm_provider, "Sends transcript", "HTTPS")
+    Rel(extract, session, "Writes visit summary", "SQL")
+    Rel(explain, llm_provider, "Sends evidence", "HTTPS")
+    Rel(explain, session, "Writes explanation", "SQL")
+    Rel(translate, llm_provider, "Sends text", "HTTPS")
+    Rel(photo, llm_provider, "Sends photo", "HTTPS")
+    Rel(photo, objects, "Reads photo", "Signed URL")
+    Rel(tts, tts_provider, "Sends text", "HTTPS")
+    Rel(rx, rxdb, "Reads reference data", "SQL")
+    Rel(rx, rx_source, "Refreshes from", "HTTPS")
+    Rel(eval, orch, "Calls evaluation cases", "HTTPS")
+    Rel(eval, session, "Reads test cases", "SQL")
+    Rel(build, api, "Deploys", "CI")
+    Rel(build, web, "Deploys", "CI")
+    Rel(api, hosting, "Runs on", "HTTPS")
+```

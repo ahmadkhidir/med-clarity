@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/visit-summary.schema.json",
+  "title": "VisitSummary",
+  "description": "Sensitive health data: the five-section summary extracted from one consultation.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous summary identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this summary belongs to."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "ready",
+        "failed"
+      ],
+      "description": "Extraction state."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last state change (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "status",
+    "createdAt",
+    "updatedAt"
+  ],
+  "additionalProperties": false
+}

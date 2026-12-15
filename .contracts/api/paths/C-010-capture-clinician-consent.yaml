@@ -1,0 +1,66 @@
+post:
+  x-contract-id: C-010
+  x-contract-status: frozen
+  x-contract-entities: [ConsentRecord, AuditEvent]
+  operationId: captureClinicianConsent
+  summary: Record the clinician's approval or decline.
+  description: |
+    Requires the patient consent to be captured first. When `approved` is true the server sets
+    `clinicianConsented` and `clinicianConsentedAt` (UTC); when false it sets `declinedAt` and
+    leaves `clinicianConsented` false, which blocks recording and ends the attempt. The stored
+    `ConsentRecord.consentMethod` is `mixed` when the patient used the screen and the clinician
+    used the spoken method. An approval appends a `consent_captured` `AuditEvent` (FEAT-001,
+    NFR-023).
+  tags: [consent]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          type: object
+          additionalProperties: false
+          required: [approved, method]
+          properties:
+            approved:
+              type: boolean
+              description: Request-only control; true records clinician approval, false records a decline.
+            method:
+              type: string
+              enum: [screen, spoken]
+              description: |
+                Request-only control for how the clinician approved or declined. The stored
+                `ConsentRecord.consentMethod` resolves to `screen`, `spoken`, or `mixed` under its
+                own schema.
+  responses:
+    '200':
+      description: Clinician decision recorded.
+      content:
+        application/json:
+          schema:
+            $ref: '../../schemas/ConsentRecord.json'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '409':
+      description: Patient consent is not captured yet, or consent was already declined or revoked.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '422':
+      description: Request body is missing required fields or uses an invalid method.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

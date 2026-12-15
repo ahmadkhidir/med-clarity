@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/message-citation.schema.json",
+  "title": "MessageCitation",
+  "description": "Sensitive health data: the transcript segment or reference field that supports one agent reply. Exactly one of segmentId and medicineReferenceId is set; referenceField is set only with medicineReferenceId.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous message citation identifier."
+    },
+    "messageId": {
+      "type": "string",
+      "description": "Reference to the Message this citation supports."
+    },
+    "segmentId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Reference to the TranscriptSegment quoted, or null when the source is a reference field."
+    },
+    "medicineReferenceId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Reference to the MedicineReference used, or null when the source is a transcript segment."
+    },
+    "referenceField": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "uses",
+        "warnings",
+        "dose",
+        null
+      ],
+      "description": "Field of the MedicineReference used, or null for a transcript citation."
+    },
+    "quote": {
+      "type": "string",
+      "description": "Sensitive health data: quoted transcript text or reference field text.",
+      "maxLength": 2000
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    },
+    "quoteStartSeconds": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 600,
+      "description": "Sensitive health data: start offset of the quoted segment in seconds, or null for a reference field."
+    }
+  },
+  "required": [
+    "id",
+    "messageId",
+    "segmentId",
+    "medicineReferenceId",
+    "referenceField",
+    "quote",
+    "createdAt",
+    "quoteStartSeconds"
+  ],
+  "additionalProperties": false
+}

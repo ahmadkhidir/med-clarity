@@ -1,0 +1,62 @@
+get:
+  x-contract-id: C-022
+  x-contract-status: frozen
+  x-contract-entities: [Message, MessageCitation]
+  operationId: getConversation
+  summary: Read the consultation follow-up conversation.
+  description: |
+    Returns the consultation's `Message` records ordered by `createdAt` ascending, each with its
+    `MessageCitation` records; patient questions have no citations. Escalation and emergency
+    replies are carried as messages with their corresponding `kind` (FEAT-006, FEAT-009).
+  tags: [messages]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  responses:
+    '200':
+      description: Conversation messages with citations.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [messages]
+            properties:
+              messages:
+                type: array
+                description: Messages ordered by createdAt ascending.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id, consultationId, role, kind, text, language, createdAt, citations]
+                  properties:
+                    id:
+                      $ref: '../../schemas/Message.json#/properties/id'
+                    consultationId:
+                      $ref: '../../schemas/Message.json#/properties/consultationId'
+                    role:
+                      $ref: '../../schemas/Message.json#/properties/role'
+                    kind:
+                      $ref: '../../schemas/Message.json#/properties/kind'
+                    text:
+                      $ref: '../../schemas/Message.json#/properties/text'
+                    language:
+                      $ref: '../../schemas/Message.json#/properties/language'
+                    createdAt:
+                      $ref: '../../schemas/Message.json#/properties/createdAt'
+                    citations:
+                      type: array
+                      description: Message citations supporting this message; empty for patient questions or refusals/escalations without citations.
+                      items:
+                        $ref: '../../schemas/MessageCitation.json'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

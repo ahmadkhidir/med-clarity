@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/transcript-segment.schema.json",
+  "title": "TranscriptSegment",
+  "description": "Sensitive health data: one speaker-labelled segment of the consultation transcript.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous segment identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this segment belongs to."
+    },
+    "recordingId": {
+      "type": "string",
+      "description": "Reference to the Recording this segment came from."
+    },
+    "speaker": {
+      "type": "string",
+      "enum": [
+        "clinician",
+        "patient",
+        "unclear"
+      ],
+      "description": "Speaker label for the segment."
+    },
+    "startSeconds": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 600,
+      "description": "Start offset in seconds."
+    },
+    "endSeconds": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 600,
+      "description": "End offset in seconds."
+    },
+    "text": {
+      "type": "string",
+      "description": "Sensitive health data: words heard in this segment.",
+      "maxLength": 4000
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Transcription confidence from 0 to 1."
+    },
+    "unclear": {
+      "type": "boolean",
+      "description": "True when confidence is below the threshold or speakers overlap."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time (UTC)."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "recordingId",
+    "speaker",
+    "startSeconds",
+    "endSeconds",
+    "text",
+    "confidence",
+    "unclear",
+    "createdAt"
+  ],
+  "additionalProperties": false
+}

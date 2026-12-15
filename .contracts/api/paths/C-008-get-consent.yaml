@@ -1,0 +1,39 @@
+get:
+  x-contract-id: C-008
+  x-contract-status: frozen
+  x-contract-entities: [ConsentRecord]
+  operationId: getConsent
+  summary: Read the consultation's consent record.
+  description: |
+    Returns the `ConsentRecord` for the consultation, or `null` when no consent action has been
+    captured yet (Consent Empty state, FEAT-001).
+  tags: [consent]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  responses:
+    '200':
+      description: Current consent record, or null before any consent action.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [consent]
+            properties:
+              consent:
+                description: Consent record for this consultation, or null when not captured yet.
+                oneOf:
+                  - $ref: '../../schemas/ConsentRecord.json'
+                  - type: 'null'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

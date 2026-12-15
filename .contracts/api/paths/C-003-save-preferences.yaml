@@ -1,0 +1,50 @@
+put:
+  x-contract-id: C-003
+  x-contract-status: frozen
+  x-contract-entities: [Preference]
+  operationId: savePreferences
+  summary: Save the current browser session's preferences.
+  description: |
+    Upserts the single `Preference` row for the session key in `X-Session-Key`. The server assigns
+    `id`, `sessionKey`, and `updatedAt`. The request is idempotent for the same editable values.
+  tags: [preferences]
+  security:
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          type: object
+          additionalProperties: false
+          required: [language, textSize, highContrast, autoplay, reduceMotion]
+          properties:
+            language:
+              $ref: '../../schemas/Preference.json#/properties/language'
+            textSize:
+              $ref: '../../schemas/Preference.json#/properties/textSize'
+            highContrast:
+              $ref: '../../schemas/Preference.json#/properties/highContrast'
+            autoplay:
+              $ref: '../../schemas/Preference.json#/properties/autoplay'
+            reduceMotion:
+              $ref: '../../schemas/Preference.json#/properties/reduceMotion'
+  responses:
+    '200':
+      description: Saved preference for this session.
+      content:
+        application/json:
+          schema:
+            $ref: '../../schemas/Preference.json'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '422':
+      description: A preference value is outside its allowed enum or required fields are missing.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

@@ -1,0 +1,27 @@
+get:
+  x-contract-id: C-001
+  x-contract-status: frozen
+  x-contract-entities: []
+  operationId: getHealth
+  summary: Report API gateway health.
+  description: |
+    Operational health endpoint used for boot verification and the uptime check (NFR-012).
+    It returns no consultation or personal data.
+  tags: [health]
+  security: []
+  responses:
+    '200':
+      description: API gateway is reachable and serving requests.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [status]
+            properties:
+              status:
+                type: string
+                enum: [ok]
+                description: Transport-only readiness marker.
+    '429':
+      $ref: '../openapi.yaml#/components/responses/TooManyRequests'

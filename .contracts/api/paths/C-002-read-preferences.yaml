@@ -1,0 +1,33 @@
+get:
+  x-contract-id: C-002
+  x-contract-status: frozen
+  x-contract-entities: [Preference]
+  operationId: readPreferences
+  summary: Read the current browser session's preferences.
+  description: |
+    Returns the `Preference` saved for the session key in `X-Session-Key`, or `null` when the
+    browser has no saved preference yet (Welcome Empty and Settings Empty states).
+  tags: [preferences]
+  security:
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+  responses:
+    '200':
+      description: Current saved preference, or null on a first visit.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [preference]
+            properties:
+              preference:
+                description: Saved preference for this session, or null when none exists.
+                oneOf:
+                  - $ref: '../../schemas/Preference.json'
+                  - type: 'null'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

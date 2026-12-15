@@ -1,0 +1,70 @@
+get:
+  x-contract-id: C-017
+  x-contract-status: frozen
+  x-contract-entities: [VisitSummary, SummaryItem, SummarySource]
+  operationId: getVisitSummary
+  summary: Read the five-section visit summary with sources.
+  description: |
+    Returns the `VisitSummary` and its ordered `SummaryItem` records grouped by the five sections
+    (condition, tests, medicines, follow_up, warning_signs), each with the `SummarySource`
+    transcript quotes that support it. Items are ordered by section in that order and `position`
+    ascending within a section. Sections with no supporting segment are returned empty rather
+    than filled in (FEAT-004).
+  tags: [summary]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  responses:
+    '200':
+      description: Visit summary and its items with sources.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [summary, items]
+            properties:
+              summary:
+                $ref: '../../schemas/VisitSummary.json'
+              items:
+                type: array
+                description: Summary items ordered by section (condition, tests, medicines, follow_up, warning_signs) then position ascending.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id, summaryId, section, text, position, createdAt, sources]
+                  properties:
+                    id:
+                      $ref: '../../schemas/SummaryItem.json#/properties/id'
+                    summaryId:
+                      $ref: '../../schemas/SummaryItem.json#/properties/summaryId'
+                    section:
+                      $ref: '../../schemas/SummaryItem.json#/properties/section'
+                    text:
+                      $ref: '../../schemas/SummaryItem.json#/properties/text'
+                    position:
+                      $ref: '../../schemas/SummaryItem.json#/properties/position'
+                    createdAt:
+                      $ref: '../../schemas/SummaryItem.json#/properties/createdAt'
+                    sources:
+                      type: array
+                      description: Transcript segments supporting this summary item.
+                      items:
+                        $ref: '../../schemas/SummarySource.json'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '409':
+      description: Visit summary is still pending or extraction failed.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

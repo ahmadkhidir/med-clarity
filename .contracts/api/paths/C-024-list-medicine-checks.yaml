@@ -1,0 +1,40 @@
+get:
+  x-contract-id: C-024
+  x-contract-status: frozen
+  x-contract-entities: [MedicineCheck]
+  operationId: listMedicineChecks
+  summary: List the consultation's medicine checks.
+  description: |
+    Returns prescription-photo and manual-entry `MedicineCheck` records for the consultation
+    ordered by `uploadedAt` ascending. Photo object keys are not exposed; photo fields are kept
+    only until `expiresAt` (FEAT-010, NFR-037).
+  tags: [medicine-checks]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  responses:
+    '200':
+      description: Medicine checks for this consultation.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [checks]
+            properties:
+              checks:
+                type: array
+                description: Medicine checks ordered by uploadedAt ascending.
+                items:
+                  $ref: '../../schemas/MedicineCheck.json'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

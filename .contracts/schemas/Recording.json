@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/recording.schema.json",
+  "title": "Recording",
+  "description": "Personal data: the consultation audio object and its processing state.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous recording identifier."
+    },
+    "consultationId": {
+      "type": "string",
+      "description": "Reference to the Consultation this recording belongs to."
+    },
+    "objectKey": {
+      "type": "string",
+      "description": "Personal data: object storage key for the audio.",
+      "maxLength": 256
+    },
+    "durationSeconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600,
+      "description": "Audio duration in seconds, capped at 600."
+    },
+    "mimeType": {
+      "type": "string",
+      "enum": [
+        "audio/webm",
+        "audio/mp4",
+        "audio/mpeg",
+        "audio/wav"
+      ],
+      "description": "Accepted audio format."
+    },
+    "sizeBytes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 26214400,
+      "description": "Audio size in bytes, capped at 25 MB."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "uploaded",
+        "accepted",
+        "rejected",
+        "transcribed",
+        "deleted"
+      ],
+      "description": "Current state of the recording."
+    },
+    "rejectionReason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "microphone_denied",
+        "no_speech",
+        "too_long",
+        "unsupported_format",
+        "upload_failed",
+        null
+      ],
+      "description": "Why the recording was rejected, or null."
+    },
+    "uploadedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Upload time (UTC)."
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the audio object is deleted, 24 hours after the transcript is written."
+    }
+  },
+  "required": [
+    "id",
+    "consultationId",
+    "objectKey",
+    "durationSeconds",
+    "mimeType",
+    "sizeBytes",
+    "status",
+    "rejectionReason",
+    "uploadedAt",
+    "expiresAt"
+  ],
+  "additionalProperties": false
+}

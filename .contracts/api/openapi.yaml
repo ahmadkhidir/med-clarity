@@ -1,0 +1,207 @@
+openapi: 3.1.0
+info:
+  title: MedClarity API
+  version: 1.0.0
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+  description: |
+    HTTP/JSON boundary between the MedClarity web client (`client/`) and the FastAPI API
+    gateway (`server/`). Every contract path file under `paths/` carries its own
+    `x-contract-id`, `x-contract-status`, and `x-contract-entities` metadata.
+
+    Authentication uses no patient account or password. Consultation-scoped operations accept
+    either the signed consultation link bearer token issued once at consultation start, or the
+    browser session key (`X-Session-Key`) that owns the consultation session. Session-scoped
+    operations (preferences, history, starting a consultation) use the session key. Every
+    consultation link is scoped to one consultation and expires at the end of the 14-day
+    retention period or on revocation/deletion (NFR-015, NFR-021).
+
+    Error responses use the `ErrorResponse` envelope. Consultation audio, transcript,
+    prescription-photo, and explanation text must never be echoed in logs; error messages carry
+    no consultation content.
+servers:
+  - url: https://api.medclarity.example
+    description: API gateway (EU Frankfurt, TLS 1.3 with TLS 1.2 minimum).
+tags:
+  - name: health
+    description: Operational health check.
+  - name: preferences
+    description: Session-scoped reading and language/display preferences.
+  - name: consultations
+    description: Consultation creation, history, state, and deletion.
+  - name: consent
+    description: Dual consent capture, decline, and revocation.
+  - name: recording
+    description: Consultation audio upload, processing status, and playback.
+  - name: transcript
+    description: Speaker-labelled transcript retrieval and transcription retry.
+  - name: summary
+    description: Five-section visit summary with sources.
+  - name: explanation
+    description: Grounded explanation retrieval, translation, retry, and audio.
+  - name: messages
+    description: Follow-up conversation retrieval and question answering.
+  - name: medicine-checks
+    description: Prescription-photo and manual medicine checks.
+paths:
+  /health:
+    $ref: './paths/C-001-health.yaml'
+  /preferences:
+    $ref: './paths/C-002-read-preferences.yaml'
+  /preferences/current:
+    $ref: './paths/C-003-save-preferences.yaml'
+  /consultations/start:
+    $ref: './paths/C-004-start-consultation.yaml'
+  /consultations:
+    $ref: './paths/C-005-list-consultations.yaml'
+  /consultations/{consultationId}:
+    $ref: './paths/C-006-get-consultation.yaml'
+  /consultations/{consultationId}/content:
+    $ref: './paths/C-007-delete-consultation.yaml'
+  /consultations/{consultationId}/consent:
+    $ref: './paths/C-008-get-consent.yaml'
+  /consultations/{consultationId}/consent/patient:
+    $ref: './paths/C-009-capture-patient-consent.yaml'
+  /consultations/{consultationId}/consent/clinician:
+    $ref: './paths/C-010-capture-clinician-consent.yaml'
+  /consultations/{consultationId}/consent/revoke:
+    $ref: './paths/C-011-revoke-consent.yaml'
+  /consultations/{consultationId}/recording:
+    $ref: './paths/C-012-upload-recording.yaml'
+  /consultations/{consultationId}/recording/status:
+    $ref: './paths/C-013-get-recording-status.yaml'
+  /consultations/{consultationId}/recording/audio:
+    $ref: './paths/C-014-get-recording-audio.yaml'
+  /consultations/{consultationId}/transcript:
+    $ref: './paths/C-015-get-transcript.yaml'
+  /consultations/{consultationId}/transcription/retry:
+    $ref: './paths/C-016-retry-transcription.yaml'
+  /consultations/{consultationId}/summary:
+    $ref: './paths/C-017-get-summary.yaml'
+  /consultations/{consultationId}/explanation:
+    $ref: './paths/C-018-get-explanation.yaml'
+  /consultations/{consultationId}/explanation/translations:
+    $ref: './paths/C-019-translate-explanation.yaml'
+  /consultations/{consultationId}/explanation/retry:
+    $ref: './paths/C-020-retry-explanation.yaml'
+  /consultations/{consultationId}/explanation/audio:
+    $ref: './paths/C-021-get-explanation-audio.yaml'
+  /consultations/{consultationId}/conversation:
+    $ref: './paths/C-022-get-conversation.yaml'
+  /consultations/{consultationId}/messages:
+    $ref: './paths/C-023-ask-follow-up.yaml'
+  /consultations/{consultationId}/medicine-checks:
+    $ref: './paths/C-024-list-medicine-checks.yaml'
+  /consultations/{consultationId}/medicine-checks/photo:
+    $ref: './paths/C-025-check-prescription-photo.yaml'
+  /consultations/{consultationId}/medicine-checks/manual:
+    $ref: './paths/C-026-create-manual-medicine-check.yaml'
+  /consultations/{consultationId}/medicine-checks/{medicineCheckId}/confirm:
+    $ref: './paths/C-027-confirm-medicine-check.yaml'
+components:
+  securitySchemes:
+    sessionKey:
+      type: apiKey
+      in: header
+      name: X-Session-Key
+      description: |
+        Transport-only session envelope carrying the browser session key (`Preference.sessionKey`).
+        Required for session-scoped operations: preferences, consultation history, and starting a
+        consultation. Must be the same consent session that created a consultation to reopen it.
+    signedLink:
+      type: http
+      scheme: bearer
+      bearerFormat: signed-consultation-link
+      description: |
+        Transport-only signed consultation link token returned once by `POST /consultations/start`.
+        The server stores only its hash in `AccessLink.tokenHash`. Scoped to one consultation and
+        expires with `AccessLink.expiresAt` (14-day retention) or on revocation/deletion.
+  parameters:
+    CorrelationId:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: |
+        Transport-only correlation identifier carried across the web client and services for logs;
+        never contains consultation content.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    ConsultationId:
+      name: consultationId
+      in: path
+      required: true
+      description: Pseudonymous consultation identifier.
+      schema:
+        $ref: '../schemas/Consultation.json#/properties/id'
+    MedicineCheckId:
+      name: medicineCheckId
+      in: path
+      required: true
+      description: Pseudonymous medicine check identifier.
+      schema:
+        $ref: '../schemas/MedicineCheck.json#/properties/id'
+  schemas:
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, correlationId]
+          properties:
+            code:
+              type: string
+              description: Machine-readable snake_case error code.
+            message:
+              type: string
+              description: Human-readable message containing no consultation audio, transcript, photo, or explanation text.
+            correlationId:
+              type: string
+              description: Transport-only correlation identifier for support and log lookup.
+              minLength: 1
+              maxLength: 128
+            retryable:
+              type: boolean
+              description: Transport-only hint that the same request may be retried with backoff.
+  responses:
+    Unauthorized:
+      description: Missing or invalid signed consultation link token or session key.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Consultation or requested resource was not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Gone:
+      description: Signed link expired or was revoked, or the consultation/audio is no longer available.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ServerError:
+      description: Unexpected server error; safe to retry with backoff.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    BadGateway:
+      description: Upstream model or provider is unavailable; the request is safe to retry with backoff.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: Request rate or concurrency limit exceeded; retry after the indicated delay.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'

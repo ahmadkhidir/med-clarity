@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://medclarity.example/schema/summary-source.schema.json",
+  "title": "SummarySource",
+  "description": "Sensitive health data: the transcript segment that supports one summary item.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Personal data: pseudonymous source identifier."
+    },
+    "summaryItemId": {
+      "type": "string",
+      "description": "Reference to the SummaryItem this source supports."
+    },
+    "segmentId": {
+      "type": "string",
+      "description": "Reference to the TranscriptSegment quoted."
+    },
+    "quote": {
+      "type": "string",
+      "description": "Sensitive health data: quoted transcript text.",
+      "maxLength": 2000
+    }
+  },
+  "required": [
+    "id",
+    "summaryItemId",
+    "segmentId",
+    "quote"
+  ],
+  "additionalProperties": false
+}

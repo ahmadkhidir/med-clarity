@@ -1,0 +1,65 @@
+post:
+  x-contract-id: C-026
+  x-contract-status: frozen
+  x-contract-entities: [MedicineCheck, MedicineReference]
+  operationId: createManualMedicineCheck
+  summary: Create a medicine check from manual entry.
+  description: |
+    Creates a `MedicineCheck` from typed medicine name, strength, and printed dose when a photo is
+    unreadable or unavailable. The record has no photo object key, no confidence value, and no
+    photo expiry. A matching reference record is linked; a medicine outside the reference set is
+    returned as `unverified` with no dose explanation (FEAT-010).
+  tags: [medicine-checks]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          type: object
+          additionalProperties: false
+          required: [medicineName, strength, printedDose, belongsToConsultation]
+          properties:
+            medicineName:
+              $ref: '../../schemas/MedicineCheck.json#/properties/medicineName'
+            strength:
+              $ref: '../../schemas/MedicineCheck.json#/properties/strength'
+            printedDose:
+              $ref: '../../schemas/MedicineCheck.json#/properties/printedDose'
+            belongsToConsultation:
+              type: boolean
+              description: |
+                Transport-only request control from the Prescription photo sheet: the user confirms
+                the medicine belongs to this consultation. Must be true.
+  responses:
+    '201':
+      description: Manual medicine check created.
+      content:
+        application/json:
+          schema:
+            $ref: '../../schemas/MedicineCheck.json'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '403':
+      description: Consent is required for this consultation.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '422':
+      description: A field is missing or invalid, or belongsToConsultation is false.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'
