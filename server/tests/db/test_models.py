@@ -500,7 +500,9 @@ def test_enum_constraints_for_remaining_entities(session: Session) -> None:
 
 
 def test_metadata_contains_all_tables_and_consultation_columns() -> None:
-    assert len(Consultation.metadata.tables) == 17
+    # 17 contract entities plus the internal transcription queue table (FEAT-003).
+    assert len(Consultation.metadata.tables) == 18
+    assert "transcription_jobs" in Consultation.metadata.tables
     columns = {column.name for column in Consultation.__table__.columns}
     assert columns == {
         "id",

@@ -42,3 +42,40 @@ def test_settings_reads_environment_and_masks_secrets(monkeypatch) -> None:
     dumped = repr(settings) + settings.model_dump_json()
     assert "db-secret-value" not in dumped
     assert "llm-secret-value" not in dumped
+
+
+def test_pinned_speech_recognition_and_queue_settings_load_and_mask_secrets(
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("SPEECH_RECOGNITION_PROVIDER", "synthetic-asr")
+    monkeypatch.setenv("SPEECH_RECOGNITION_MODEL_ID", "asr-fixture-v1")
+    monkeypatch.setenv("SPEECH_RECOGNITION_MODEL_VERSION", "2026-12-01")
+    monkeypatch.setenv("SPEECH_RECOGNITION_API_KEY", "asr-secret-value")
+    monkeypatch.setenv(
+        "SPEECH_RECOGNITION_ENDPOINT", "https://asr.example.invalid/v1/transcribe"
+    )
+    monkeypatch.setenv("SPEECH_RECOGNITION_LANGUAGE", "en-NG")
+    monkeypatch.setenv("SPEECH_RECOGNITION_TEMPERATURE", "0.0")
+    monkeypatch.setenv("SPEECH_RECOGNITION_TIMEOUT_SECONDS", "12.5")
+    monkeypatch.setenv("TRANSCRIPTION_MAX_ATTEMPTS", "4")
+    monkeypatch.setenv("TRANSCRIPTION_BACKOFF_BASE_SECONDS", "2.5")
+    monkeypatch.setenv("TRANSCRIPTION_WORKER_POLL_SECONDS", "1.5")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.speech_recognition_provider == "synthetic-asr"
+    assert settings.speech_recognition_model_id == "asr-fixture-v1"
+    assert settings.speech_recognition_model_version == "2026-12-01"
+    assert settings.speech_recognition_endpoint == (
+        "https://asr.example.invalid/v1/transcribe"
+    )
+    assert settings.speech_recognition_language == "en-NG"
+    assert settings.speech_recognition_temperature == 0.0
+    assert settings.speech_recognition_timeout_seconds == 12.5
+    assert settings.transcription_max_attempts == 4
+    assert settings.transcription_backoff_base_seconds == 2.5
+    assert settings.transcription_worker_poll_seconds == 1.5
+    assert settings.speech_recognition_api_key is not None
+    assert settings.speech_recognition_api_key.get_secret_value() == "asr-secret-value"
+    dumped = repr(settings) + settings.model_dump_json()
+    assert "asr-secret-value" not in dumped

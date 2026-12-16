@@ -349,7 +349,7 @@ def test_content_validation_rejections_return_201_rejected_without_storing_bytes
     assert recording["mimeType"] == mime_type
     assert recording["sizeBytes"] == len(audio)
     assert recording["uploadedAt"] == NOW_ISO
-    assert recording["expiresAt"] == EXPIRY_ISO
+    assert recording["expiresAt"] == NOW_ISO
     assert "objectKey" not in recording
 
     stored = load_recording(session_factory, consultation_id)
@@ -364,10 +364,10 @@ def test_content_validation_rejections_return_201_rejected_without_storing_bytes
     with session_factory() as session:
         consultation = session.get(Consultation, consultation_id)
         assert consultation is not None
-        assert consultation.status == "consent_pending"
+        assert consultation.status == "recording"
 
 
-def test_rejected_recording_still_blocks_a_second_upload(
+def test_rejected_recording_is_replaced_by_a_second_upload(
     api_client: TestClient,
     session_factory: sessionmaker[Session],
 ) -> None:
@@ -381,8 +381,14 @@ def test_rejected_recording_still_blocks_a_second_upload(
 
     second = upload_recording(api_client, consultation_id)
 
-    assert second.status_code == 409
+    assert second.status_code == 201
+    assert second.json()["recording"]["status"] == "accepted"
+    assert second.json()["recording"]["id"] != first.json()["recording"]["id"]
     assert load_recording_count(session_factory) == 1
+    stored = load_recording(session_factory, consultation_id)
+    assert stored is not None
+    assert stored.id == second.json()["recording"]["id"]
+    assert stored.status == "accepted"
 
 
 def test_upload_cleans_up_stored_object_when_commit_fails(

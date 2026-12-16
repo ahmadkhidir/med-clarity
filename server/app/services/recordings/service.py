@@ -6,7 +6,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -18,8 +18,9 @@ from app.adapters.object_store import (
 )
 from app.db.base import new_id
 from app.jobs.clock import Clock
-from app.models.consultation import ConsentRecord, Consultation
-from app.models.recording import Recording
+from app.jobs.transcription import enqueue_transcription
+from app.models.consultation import AccessLink, ConsentRecord, Consultation
+from app.models.recording import Recording, TranscriptSegment
 from app.services.consent.access import AccessContext
 from app.services.recordings.content import (
     MAX_AUDIO_BYTES,
@@ -33,6 +34,8 @@ from app.services.recordings.multipart import UploadRecordingForm
 logger = logging.getLogger("medclarity.recording")
 
 AUDIO_RETENTION = timedelta(hours=24)  # NFR-035: audio purged 24 hours after transcript/upload
+# NFR-036: 14 days after the most recent accepted recording.
+CONSULTATION_RETENTION = timedelta(days=14)
 RECORDABLE_STATUSES = frozenset({"consent_pending", "recording"})
 STREAMABLE_STATUSES = frozenset({"uploaded", "accepted", "transcribed"})
 _MISSING_OBJECT_CODES = frozenset({"NoSuchKey", "404", "NotFound"})
@@ -79,8 +82,12 @@ class RecordingService:
 
     def _load_gated_consultation(
         self, consultation_id: str
-    ) -> tuple[Consultation, ConsentRecord]:
-        """Enforce deleted, dual-consent, recordable-state, and one-recording gates."""
+    ) -> tuple[Consultation, ConsentRecord, Recording | None]:
+        """Enforce deleted, dual-consent, recordable-state, and one-recording gates.
+
+        A rejected Recording is replaceable on the same consultation (FEAT-002, FEAT-003);
+        any non-rejected Recording blocks a further upload with 409 (C-012).
+        """
         consultation = self._session.get(Consultation, consultation_id)
         if consultation is None:
             raise RecordingServiceError(404)
@@ -97,14 +104,18 @@ class RecordingService:
             or consent.revoked_at is not None
         ):
             raise RecordingServiceError(403)
+        existing = self._session.scalar(
+            select(Recording).where(Recording.consultation_id == consultation_id)
+        )
+        if existing is not None and existing.status == "rejected":
+            if consultation.status not in RECORDABLE_STATUSES:
+                raise RecordingServiceError(409)
+            return consultation, consent, existing
         if consultation.status not in RECORDABLE_STATUSES:
             raise RecordingServiceError(409)
-        existing_id = self._session.scalar(
-            select(Recording.id).where(Recording.consultation_id == consultation_id)
-        )
-        if existing_id is not None:
+        if existing is not None:
             raise RecordingServiceError(409)
-        return consultation, consent
+        return consultation, consent, None
 
     def upload_recording(
         self, access: AccessContext, upload: UploadRecordingForm
@@ -112,7 +123,9 @@ class RecordingService:
         """Validate content, store accepted audio, and persist the Recording (C-012)."""
         consultation_id = access.consultation.id
         now = self._now()
-        self._load_gated_consultation(consultation_id)
+        _consultation, _consent, existing = self._load_gated_consultation(consultation_id)
+        existing_id = existing.id if existing is not None else None
+        existing_object_key = existing.object_key if existing is not None else None
 
         validation = validate_audio_content(
             upload.file_bytes,
@@ -130,8 +143,10 @@ class RecordingService:
                 raise ObjectStoreConfigurationError(
                     "object store is required to store a consultation recording"
                 )
-            # Release the read transaction before the object-store call (server AGENTS rule).
+            # Release the read transaction before the object-store calls (server AGENTS rule).
             self._session.rollback()
+            if existing_object_key is not None:
+                self._object_store.delete(Bucket.AUDIO, existing_object_key)
             self._object_store.put_bytes(
                 Bucket.AUDIO, object_key, upload.file_bytes, upload.mime_type
             )
@@ -146,11 +161,16 @@ class RecordingService:
                     status="accepted",
                     rejection_reason=None,
                     now=now,
+                    replacing_rejected_id=existing_id,
                 )
             except Exception:
                 self._delete_object_quietly(object_key, recording_id)
                 raise
         else:
+            if existing_id is not None:
+                self._session.rollback()
+                if existing_object_key is not None:
+                    self._delete_object_quietly(existing_object_key, existing_id)
             recording = self._persist_recording(
                 consultation_id=consultation_id,
                 recording_id=recording_id,
@@ -161,6 +181,7 @@ class RecordingService:
                 status="rejected",
                 rejection_reason=rejection_reason,
                 now=now,
+                replacing_rejected_id=existing_id,
             )
 
         logger.info(
@@ -188,11 +209,16 @@ class RecordingService:
         status: str,
         rejection_reason: RejectionReason | None,
         now: datetime,
+        replacing_rejected_id: str | None,
     ) -> Recording:
         """Re-check gates inside the write transaction and persist one Recording row."""
         if duration_seconds > MAX_DURATION_SECONDS:
             raise RecordingServiceError(422)
-        consultation, _consent = self._load_gated_consultation(consultation_id)
+        consultation, _consent, current = self._load_gated_consultation(consultation_id)
+        if current is not None and current.id != replacing_rejected_id:
+            # A concurrent replacement/takeover changed the current rejected recording.
+            if current.status != "rejected":
+                raise RecordingServiceError(409)
         recording = Recording(
             id=recording_id,
             consultation_id=consultation_id,
@@ -203,13 +229,42 @@ class RecordingService:
             status=status,
             rejection_reason=rejection_reason,
             uploaded_at=now,
-            expires_at=now + AUDIO_RETENTION,
+            expires_at=now + AUDIO_RETENTION if status == "accepted" else now,
         )
         if status == "accepted":
             consultation.status = "processing"
             consultation.updated_at = now
+            new_retention = now + CONSULTATION_RETENTION
+            consultation.retention_expires_at = new_retention
+            self._session.execute(
+                update(AccessLink)
+                .where(
+                    AccessLink.consultation_id == consultation_id,
+                    AccessLink.revoked_at.is_(None),
+                )
+                .values(expires_at=new_retention)
+            )
+        elif status == "rejected":
+            consultation.status = "recording"
+            consultation.updated_at = now
         try:
+            if current is not None:
+                self._session.execute(
+                    delete(TranscriptSegment).where(
+                        TranscriptSegment.recording_id == current.id
+                    )
+                )
+                self._session.delete(current)
+                self._session.flush()
             self._session.add(recording)
+            self._session.flush()
+            if status == "accepted":
+                enqueue_transcription(
+                    self._session,
+                    consultation_id=consultation_id,
+                    recording_id=recording_id,
+                    now=now,
+                )
             self._session.commit()
         except IntegrityError:
             self._session.rollback()
