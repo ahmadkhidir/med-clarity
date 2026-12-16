@@ -1,0 +1,47 @@
+/* Record screen size and motion helpers built only from MedClarity tokens (NFR-034). */
+
+.recordButton {
+  width: calc(var(--mc-space-8) + var(--mc-space-6));
+  height: calc(var(--mc-space-8) + var(--mc-space-6));
+  border-radius: var(--mc-radius-full);
+}
+
+.breatheRing {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: calc(var(--mc-space-8) + var(--mc-space-7));
+  height: calc(var(--mc-space-8) + var(--mc-space-7));
+  border-radius: var(--mc-radius-full);
+  background-color: var(--mc-color-primary-300);
+  pointer-events: none;
+  animation: breathe var(--mc-motion-ambient-breathe-duration)
+    var(--mc-motion-ambient-breathe-easing) infinite;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .breatheRing {
+    animation: none;
+  }
+}
+
+:global([data-reduce-motion="true"]) .breatheRing {
+  animation: none;
+}
+
+.uploadLabel:focus-within {
+  outline: var(--mc-component-focus-ring-width) solid var(--mc-component-focus-ring-color);
+  outline-offset: var(--mc-component-focus-ring-offset);
+}
