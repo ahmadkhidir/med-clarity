@@ -2,10 +2,10 @@
 
 **Route:** `/consultations/new/record`
 **Device Classes:** All
-**Purpose:** Record the consultation live or upload an audio file after consent is complete.
+**Purpose:** Record the consultation live or upload an audio file after consent is complete, including a replacement after a rejected or unusable recording.
 **Visual Focus:** The record control and the recording indicator.
 **Design note:** The record control owns the center; the timer and indicator sit beside it; upload and the ten-minute rule sit below.
-**Entry Points:** [Consent](02-consent.md)
+**Entry Points:** [Consent](02-consent.md), [Consultation Chat](04-consultation-chat.md)
 **Exit Points:** [Consultation Chat](04-consultation-chat.md), [Consent](02-consent.md)
 
 ### Components
@@ -31,6 +31,6 @@
 | Screen | Recording | Recording is active | Recording indicator, timer, Pause button, and Stop button. |
 | Screen | Paused | Recording is paused | Paused indicator with Resume and Stop. |
 | Screen | Over ten minutes | The ten-minute cap is reached | Recording stops and a limit notice appears. |
-| Screen | No speech | The speech check fails | "No audible speech" with a retake action. |
+| Screen | No audible speech | The upload speech check fails | "No audible speech" with retake and upload actions; an accepted replacement replaces the rejected recording on the same consultation. |
 | Screen | Too short | The recording is shorter than three seconds | The screen asks for a longer recording and offers a retake. |
 | Screen | Offline | The connection is lost | Offline banner; recording pauses; retry upload when the connection returns. |
