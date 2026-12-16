@@ -20,7 +20,7 @@
         "ready",
         "failed"
       ],
-      "description": "Extraction state."
+      "description": "Extraction state: pending while queued or running, ready when extraction completes including an empty summary with no clinician instructions, failed after bounded automatic retries are exhausted. No partial summary is stored or published."
     },
     "createdAt": {
       "type": "string",

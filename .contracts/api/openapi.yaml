@@ -80,6 +80,8 @@ paths:
     $ref: './paths/C-016-retry-transcription.yaml'
   /consultations/{consultationId}/summary:
     $ref: './paths/C-017-get-summary.yaml'
+  /consultations/{consultationId}/summary/retry:
+    $ref: './paths/C-028-retry-summary.yaml'
   /consultations/{consultationId}/explanation:
     $ref: './paths/C-018-get-explanation.yaml'
   /consultations/{consultationId}/explanation/translations:
