@@ -85,7 +85,7 @@ Agent rules live in [`AGENTS.md`](AGENTS.md); read the nearest file at or above 
 
 ## Status
 
-Phases 0 through 3 are complete:
+Phases 0 through 4 are complete:
 
 - **Phase 0 (Foundation & Tooling):** workspace manifests, pinned toolchains, client and server
   foundations, design tokens, data and storage baseline, evaluation harness, CI, containers, and
@@ -97,9 +97,12 @@ Phases 0 through 3 are complete:
 - **Phase 3 (FEAT-003 — Transcribe the consultation with speaker labels):** transcription queue and
   C-015/C-016 endpoints, the Consultation Chat transcript view with line playback, clarity markers,
   and transcription retry states.
+- **Phase 4 (FEAT-004 — Extract the clinician's instructions):** visit extraction queue and
+  C-017/C-028 summary endpoints, the five-section visit summary with source citations, flag-driven
+  item states, medicine reference matching, and extraction retry states.
 
-The remaining P0 features are planned next in priority order, beginning with **FEAT-004**
-(extract the clinician's instructions) — see [`docs/MedClarity/features.md`](docs/MedClarity/features.md)
+The remaining P0 features are planned next in priority order, beginning with **FEAT-005**
+(explain the visit with transcript evidence) — see [`docs/MedClarity/features.md`](docs/MedClarity/features.md)
 for the full inventory.
 
 ## License

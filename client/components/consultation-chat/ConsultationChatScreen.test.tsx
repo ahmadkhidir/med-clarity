@@ -266,6 +266,10 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
     overrides.retryTranscription as ConsultationChatApi['retryTranscription'] ??
       (async () => ({ ...consultation, status: 'processing' as const })),
   );
+  const deleteConsultation = vi.fn(
+    overrides.deleteConsultation as ConsultationChatApi['deleteConsultation'] ??
+      (async () => ({ ...consultation, status: 'deleted' as const })),
+  );
   const getVisitSummary = vi.fn(
     overrides.getVisitSummary as ConsultationChatApi['getVisitSummary'] ??
       (async () => ({ summary, items: [] as VisitSummaryItem[] })),
@@ -289,6 +293,7 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
     getRecordingStatus,
     getTranscript,
     retryTranscription,
+    deleteConsultation,
     getVisitSummary,
     retrySummary,
     getRecordingAudio,
@@ -299,6 +304,7 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
     getRecordingStatus,
     getTranscript,
     retryTranscription,
+    deleteConsultation,
     getVisitSummary,
     retrySummary,
     getRecordingAudio,
@@ -766,6 +772,7 @@ describe('Consultation Chat transcript, playback, and transcription states (FEAT
     await expectState('offline');
     expect(screen.getByText("You're offline")).toBeVisible();
     expect(screen.queryByText('Take one tablet after breakfast.')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
 
     act(() => {
@@ -1128,5 +1135,95 @@ describe('Consultation Chat visit summary and extraction states (FEAT-004, C-017
       expect(screen.getByRole('alert')).toHaveTextContent(SUMMARY_RETRY_FAILED_MESSAGE),
     );
     expect(screen.getByRole('button', { name: 'Retry summary' })).toBeEnabled();
+  });
+});
+
+describe('Consultation Chat offline and deletion follow-ups (C-007, screen 04-consultation-chat)', () => {
+  it('hides tabs and summary scaffolding while offline and restores the ready summary when online', async () => {
+    let loads = 0;
+    const { api, getVisitSummary } = defaultApi({
+      getConsultation: async () => {
+        loads += 1;
+        return consultation;
+      },
+      getVisitSummary: async () => ({ summary, items: richSummaryItems }),
+    });
+    renderScreen(api);
+
+    await expectState('visit_summary');
+    expect(screen.getByRole('tab', { name: 'Explanation' })).toBeVisible();
+    expect(screen.getByText('Norvasc (generic: Amlodipine)')).toBeVisible();
+
+    act(() => {
+      emitConnectivity(false);
+    });
+    await expectState('offline');
+    expect(screen.getByText("You're offline")).toBeVisible();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.queryByText('Visit summary')).toBeNull();
+    expect(screen.queryByText('Norvasc (generic: Amlodipine)')).toBeNull();
+    expect(screen.queryByText('Condition')).toBeNull();
+    expect(screen.queryByText('The visit did not cover warning signs.')).toBeNull();
+
+    act(() => {
+      emitConnectivity(true);
+    });
+    await expectState('visit_summary');
+    expect(screen.getByRole('tab', { name: 'Explanation' })).toBeVisible();
+    expect(screen.getByText('Norvasc (generic: Amlodipine)')).toBeVisible();
+    expect(getVisitSummary).toHaveBeenCalledTimes(2);
+    expect(loads).toBe(2);
+  });
+
+  it('confirms C-007 deletion with cancel, inline error retry, and the live Deleted state', async () => {
+    let attempts = 0;
+    const deleteConsultation = vi.fn(async () => {
+      attempts += 1;
+      if (attempts === 1) throw httpError(500, 'Server error', true);
+      return { ...consultation, status: 'deleted' as const };
+    });
+    const { api } = defaultApi({
+      getVisitSummary: async () => ({ summary, items: richSummaryItems }),
+      deleteConsultation,
+    });
+    const user = userEvent.setup();
+    renderScreen(api);
+
+    await expectState('visit_summary');
+    await user.click(screen.getByRole('button', { name: 'Delete consultation' }));
+    let dialog = screen.getByRole('dialog', { name: 'Delete this consultation?' });
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(deleteConsultation).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Delete consultation' }));
+    dialog = screen.getByRole('dialog', { name: 'Delete this consultation?' });
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Delete consultation' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        "We couldn't delete this consultation. Check your connection and try again.",
+      ),
+    );
+    expect(deleteConsultation).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    await expectState('deleted');
+    expect(screen.getByRole('heading', { name: 'This consultation was deleted' })).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Go to History' })).toHaveAttribute(
+      'href',
+      '/consultations',
+    );
+    expect(deleteConsultation).toHaveBeenLastCalledWith(
+      CONSULTATION_ID,
+      expect.objectContaining({ accessToken: 'signed-token', sessionKey: 'session-key-1' }),
+      expect.anything(),
+    );
   });
 });

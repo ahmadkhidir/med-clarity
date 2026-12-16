@@ -3,7 +3,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 /**
  * Consultation Chat transcript, playback, transcription, visit summary, and extraction states
  * (screen 04-consultation-chat, FEAT-003, FEAT-004, C-006, C-013, C-014, C-015, C-016, C-017,
- * C-028).
+ * C-028, C-007 deletion).
  *
  * Every API response is mocked deterministically; no live network request is made. The
  * Playwright projects render every state at Mobile, Phablet, Tablet, and Desktop.
@@ -190,6 +190,7 @@ interface ChatMockOptions {
   retry?: () => Reply;
   summary?: () => Reply;
   retrySummary?: () => Reply;
+  deleteConsultation?: () => Reply;
   audio?: () => Reply;
 }
 
@@ -212,6 +213,8 @@ async function mockChatApi(page: Page, options: ChatMockOptions = {}) {
   const retrySummaryReply =
     options.retrySummary ??
     sequence([json(202, consultation({ status: 'processing' }))]);
+  const deleteReply =
+    options.deleteConsultation ?? sequence([json(200, consultation({ status: 'deleted' }))]);
   const audioReply =
     options.audio ??
     sequence([{ kind: 'audio', bytes: [1, 2, 3, 4, 5, 6, 7, 8] }]);
@@ -272,6 +275,13 @@ async function mockChatApi(page: Page, options: ChatMockOptions = {}) {
       request.method() === 'GET'
     ) {
       await fulfill(consultationReply());
+      return;
+    }
+    if (
+      url.pathname === `/consultations/${CONSULTATION_ID}/content` &&
+      request.method() === 'DELETE'
+    ) {
+      await fulfill(deleteReply());
       return;
     }
     if (
@@ -1025,6 +1035,92 @@ test.describe('Consultation Chat visit summary and extraction states (FEAT-004)'
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Retry summary' })).toBeEnabled();
     await expect(page.getByRole('heading', { name: 'Condition' })).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+  });
+});
+
+test.describe('Consultation Chat offline and deletion follow-ups (C-007)', () => {
+  test('hides tabs and summary scaffolding while offline, then restores the ready summary', async ({
+    page,
+  }) => {
+    await seedFlow(page);
+    await mockChatApi(page, {
+      summary: () => json(200, { summary: visitSummary(), items: richSummaryItems() }),
+    });
+
+    await page.goto(CHAT_ROUTE);
+    await expectState(page, 'visit_summary');
+    await expect(page.getByRole('tab', { name: 'Explanation' })).toBeVisible();
+    await expect(page.getByText('Norvasc (generic: Amlodipine)')).toBeVisible();
+
+    await setBrowserOnline(page, false);
+    await expectState(page, 'offline');
+    await expect(page.getByText("You're offline")).toBeVisible();
+    await expect(page.getByRole('tab')).toHaveCount(0);
+    await expect(page.getByText('Visit summary')).toHaveCount(0);
+    await expect(page.getByText('Norvasc (generic: Amlodipine)')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Condition' })).toHaveCount(0);
+    await expect(page.getByText('The visit did not cover warning signs.')).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+
+    await setBrowserOnline(page, true);
+    await expectState(page, 'visit_summary');
+    await expect(page.getByRole('tab', { name: 'Explanation' })).toBeVisible();
+    await expect(page.getByText('Norvasc (generic: Amlodipine)')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test('deletes the consultation through C-007 with confirmation, error retry, and Deleted state', async ({
+    page,
+  }) => {
+    await seedFlow(page);
+    let deleteAttempts = 0;
+    const api = await mockChatApi(page, {
+      summary: () => json(200, { summary: visitSummary(), items: richSummaryItems() }),
+      deleteConsultation: () => {
+        deleteAttempts += 1;
+        if (deleteAttempts === 1) {
+          return json(500, errorEnvelope('internal_error', 'The server failed.', true));
+        }
+        return json(200, consultation({ status: 'deleted' }));
+      },
+    });
+
+    await page.goto(CHAT_ROUTE);
+    await expectState(page, 'visit_summary');
+
+    await page.getByRole('button', { name: 'Delete consultation' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Delete this consultation?' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(api.calls.filter((call) => call.method === 'DELETE')).toHaveLength(0);
+
+    await page.getByRole('button', { name: 'Delete consultation' }).click();
+    await page.getByRole('dialog', { name: 'Delete this consultation?' }).getByRole('button', { name: 'Delete' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Delete this consultation?' }).getByRole('alert'),
+    ).toContainText(
+      "We couldn't delete this consultation. Check your connection and try again.",
+    );
+    expect(api.calls.filter((call) => call.method === 'DELETE')).toHaveLength(1);
+
+    await page.getByRole('dialog', { name: 'Delete this consultation?' }).getByRole('button', { name: 'Delete' }).click();
+    await expectState(page, 'deleted');
+    await expect(
+      page.getByRole('heading', { name: 'This consultation was deleted' }),
+    ).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Delete consultation' })).toHaveCount(0);
+    await expect(page.getByRole('tab')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Go to History' })).toHaveAttribute(
+      'href',
+      '/consultations',
+    );
+    const deleteCall = api.calls.find((call) => call.method === 'DELETE' && call.path.endsWith('/content'));
+    expect(deleteCall?.headers.authorization).toBe(`Bearer ${ACCESS_TOKEN}`);
+    expect(deleteCall?.headers['x-session-key']).toBe(SESSION_KEY);
     await expectNoHorizontalOverflow(page);
   });
 });

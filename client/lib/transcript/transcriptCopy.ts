@@ -34,6 +34,15 @@ export const CHAT_DELETED_TITLE = 'This consultation was deleted';
 export const CHAT_DELETED_MESSAGE =
   'The transcript and audio for this consultation are no longer available.';
 export const CHAT_DELETED_ACTION = 'Go to History';
+export const CHAT_DELETE_LABEL = 'Delete consultation';
+export const CHAT_DELETE_DIALOG_TITLE = 'Delete this consultation?';
+export const CHAT_DELETE_DIALOG_MESSAGE =
+  'This consultation and its recording, transcript, and summary will be deleted. You cannot reopen it.';
+export const CHAT_DELETE_CONFIRM_LABEL = 'Delete';
+export const CHAT_DELETE_CANCEL_LABEL = 'Cancel';
+export const CHAT_DELETE_DELETING_STATUS = 'Deleting consultation…';
+export const CHAT_DELETE_ERROR_MESSAGE =
+  "We couldn't delete this consultation. Check your connection and try again.";
 
 export const CHAT_EMPTY_TITLE = 'No transcript yet';
 export const CHAT_EMPTY_MESSAGE =

@@ -182,6 +182,11 @@ export interface MedClarityApi {
     consultationId: string,
     options: GetConsultationOptions,
   ): Promise<Consultation>;
+  deleteConsultation(
+    consultationId: string,
+    auth: ConsultationAuth,
+    options?: RequestOptions,
+  ): Promise<Consultation>;
   getConsent(
     consultationId: string,
     options: GetConsentOptions,
@@ -655,6 +660,23 @@ export class MedClarityApiClient implements MedClarityApi, RecordingApi, Summary
       {
         method: 'GET',
         headers: this.consultationHeaders(options.auth),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseConsultation(result.body);
+  }
+
+  async deleteConsultation(
+    consultationId: string,
+    auth: ConsultationAuth,
+    options: RequestOptions = {},
+  ): Promise<Consultation> {
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/content`,
+      {
+        method: 'DELETE',
+        headers: this.consultationHeaders(auth),
       },
       options.signal,
     );
