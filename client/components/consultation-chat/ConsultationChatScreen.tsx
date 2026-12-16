@@ -1,12 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import {
   ApiError,
   createApiClient,
   type MedClarityApi,
   type RecordingApi,
+  type SummaryApi,
 } from '@/lib/api/client';
 import type {
   ClientRecording,
@@ -36,7 +45,6 @@ import {
   CHAT_OFFLINE_TITLE,
   CHAT_PROCESSING_NOTE,
   CHAT_PROCESSING_STATUS,
-  CHAT_PROCESSING_STEPS,
   CHAT_PROCESSING_TITLE,
   CHAT_REJECTED_RECORDING_MESSAGE,
   CHAT_REJECTED_RECORDING_TITLE,
@@ -48,8 +56,6 @@ import {
   CHAT_RETRY_TRANSCRIPTION_LABEL,
   CHAT_SETTINGS_LABEL,
   CHAT_START_CONSULTATION_LABEL,
-  CHAT_STEP_IN_PROGRESS_LABEL,
-  CHAT_STEP_WAITING_LABEL,
   CHAT_TITLE,
   CHAT_TRANSCRIPT_UNAVAILABLE_MESSAGE,
   CHAT_TRANSCRIPT_UNAVAILABLE_TITLE,
@@ -58,14 +64,24 @@ import {
 import { consultationCaption } from '@/lib/transcript/transcriptFormat';
 import {
   chatFailureFromError,
-  chatReducer,
-  initialChatState,
   isAbortError,
   missingLinkFailure,
   offlineChatFailure,
   rejectionFromRecording,
-  viewStateFor,
 } from '@/lib/transcript/transcriptState';
+import {
+  consultationChatReducer,
+  consultationViewStateFor,
+  hasTranscriptTabs,
+  initialConsultationChatState,
+} from '@/lib/summary/consultationChatState';
+import {
+  SUMMARY_NO_INSTRUCTIONS_MESSAGE,
+  SUMMARY_PENDING_NOTE,
+  SUMMARY_PENDING_STATUS,
+  SUMMARY_PENDING_TITLE,
+  SUMMARY_RETRY_FAILED_MESSAGE,
+} from '@/lib/summary/summaryCopy';
 import { ChatLoadingSkeleton } from './ChatLoadingSkeleton';
 import {
   AlertCircleIcon,
@@ -73,19 +89,27 @@ import {
   RetryIcon,
   WifiOffIcon,
 } from './ChatIcons';
-import { ProcessingMotion } from './ProcessingMotion';
+import { ProcessingPanel } from './ProcessingPanel';
+import { SummaryEvidencePanel } from './SummaryEvidencePanel';
 import { TranscriptView } from './TranscriptView';
+import {
+  ExtractionFailedView,
+  NoInstructionsNotice,
+  VisitSummaryView,
+  type SummarySourceSelection,
+} from './VisitSummaryView';
 import { useTranscriptAudio } from './useTranscriptAudio';
-import styles from './ConsultationChat.module.css';
 
 /**
- * Consultation Chat screen composition for FEAT-003 (screen 04-consultation-chat).
+ * Consultation Chat screen composition for FEAT-003 and FEAT-004 (screen
+ * 04-consultation-chat).
  *
- * Boots from the stored consultation flow (C-004 signed link) and reads C-006, C-013, and
- * C-015. While processing it polls and stops cleanly on unmount or offline; a provider failure
- * offers C-016 retry; no usable speech offers Record again / Upload another file on the same
- * consultation; the transcript view plays C-014 audio from each line's startSeconds with
- * pause, replay, and bounded cleanup. Transcript content is never written to browser storage.
+ * Boots from the stored consultation flow (C-004 signed link) and reads C-006, C-013, C-015,
+ * and C-017. While transcription or summary extraction is processing it polls and stops cleanly
+ * on unmount or offline; a provider failure offers C-016 or C-028 retry. A ready visit summary
+ * shows its five ordered sections and source citations in the Explanation tab while the
+ * Transcript tab stays available; no summary or transcript content is written to browser
+ * storage.
  */
 
 export const RECORD_ROUTE = '/consultations/new/record';
@@ -95,7 +119,8 @@ export type ConsultationChatApi = Pick<
   MedClarityApi,
   'getConsultation' | 'getTranscript' | 'retryTranscription'
 > &
-  Pick<RecordingApi, 'getRecordingStatus' | 'getRecordingAudio'>;
+  Pick<RecordingApi, 'getRecordingStatus' | 'getRecordingAudio'> &
+  SummaryApi;
 
 export interface ConsultationChatScreenProps {
   consultationId: string;
@@ -154,8 +179,12 @@ export function ConsultationChatScreen({
     () => injectedApi ?? (createApiClient() as ConsultationChatApi),
     [injectedApi],
   );
-  const [state, dispatch] = useReducer(chatReducer, initialChatState);
+  const [state, dispatch] = useReducer(
+    consultationChatReducer,
+    initialConsultationChatState,
+  );
   const [auth, setAuth] = useState<ConsultationAuth | null>(null);
+  const [evidence, setEvidence] = useState<SummarySourceSelection | null>(null);
   const isOnline = useOnlineStatus();
 
   const mountedRef = useRef(true);
@@ -165,6 +194,69 @@ export function ConsultationChatScreen({
   const actionAbortRef = useRef<AbortController | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const explanationTabRef = useRef<HTMLButtonElement>(null);
+  const transcriptTabRef = useRef<HTMLButtonElement>(null);
+
+  const fetchSummaryAndDispatch = useCallback(
+    async (
+      consultation: Consultation,
+      recording: ClientRecording | null,
+      segments: TranscriptSegment[],
+      activeAuth: ConsultationAuth,
+      signal: AbortSignal,
+      isCurrent: () => boolean,
+    ): Promise<void> => {
+      try {
+        const response = await api.getVisitSummary(consultationId, {
+          auth: activeAuth,
+          signal,
+        });
+        if (!isCurrent()) return;
+        dispatch({
+          type: 'load/ready',
+          consultation,
+          recording,
+          segments,
+          summary: response.summary,
+          items: response.items,
+        });
+      } catch (error) {
+        if (!isCurrent() || isAbortError(error)) return;
+        if (error instanceof ApiError) {
+          if (error.kind === 'network') {
+            dispatch({ type: 'load/failed', failure: offlineChatFailure() });
+            return;
+          }
+          if (error.status === 410) {
+            dispatch({ type: 'load/expired' });
+            return;
+          }
+          if (error.status === 409) {
+            if (consultation.status === 'failed') {
+              dispatch({
+                type: 'load/extractionFailed',
+                consultation,
+                recording,
+                segments,
+              });
+            } else {
+              dispatch({
+                type: 'load/extractionPending',
+                consultation,
+                recording,
+                segments,
+              });
+            }
+            return;
+          }
+          dispatch({ type: 'load/failed', failure: chatFailureFromError(error) });
+          return;
+        }
+        dispatch({ type: 'load/failed', failure: chatFailureFromError(error) });
+      }
+    },
+    [api, consultationId],
+  );
 
   const fetchTranscriptAndDispatch = useCallback(
     async (
@@ -180,12 +272,14 @@ export function ConsultationChatScreen({
           signal,
         });
         if (!isCurrent()) return;
-        dispatch({
-          type: 'load/ready',
+        await fetchSummaryAndDispatch(
           consultation,
           recording,
-          segments: response.segments,
-        });
+          response.segments,
+          activeAuth,
+          signal,
+          isCurrent,
+        );
       } catch (error) {
         if (!isCurrent() || isAbortError(error)) return;
         if (error instanceof ApiError) {
@@ -211,7 +305,11 @@ export function ConsultationChatScreen({
               });
               return;
             }
-            dispatch({ type: 'load/transcriptUnavailable', consultation, recording });
+            dispatch({
+              type: 'load/transcriptUnavailable',
+              consultation,
+              recording,
+            });
             return;
           }
           dispatch({ type: 'load/failed', failure: chatFailureFromError(error) });
@@ -220,7 +318,7 @@ export function ConsultationChatScreen({
         dispatch({ type: 'load/failed', failure: chatFailureFromError(error) });
       }
     },
-    [api, consultationId],
+    [api, consultationId, fetchSummaryAndDispatch],
   );
 
   const resolveConsultation = useCallback(
@@ -247,13 +345,8 @@ export function ConsultationChatScreen({
         }
         return;
       }
-      if (consultation.status === 'processing') {
-        if (isCurrent()) {
-          dispatch({ type: 'load/processing', consultation, recording });
-        }
-        return;
-      }
       if (
+        consultation.status === 'processing' ||
         consultation.status === 'ready' ||
         consultation.status === 'failed' ||
         recording?.status === 'transcribed'
@@ -361,6 +454,7 @@ export function ConsultationChatScreen({
     previousOnlineRef.current = isOnline;
     if (!isOnline) {
       dispatch({ type: 'connectivity/lost', failure: offlineChatFailure() });
+      setEvidence(null);
       return;
     }
     if (!wasOnline) {
@@ -368,13 +462,26 @@ export function ConsultationChatScreen({
     }
   }, [isOnline, loadConsultation]);
 
-  // Poll while transcription is processing; cleanup aborts the in-flight request and interval
-  // so polling stops cleanly on unmount, view change, or offline transitions.
   useEffect(() => {
-    if (state.phase !== 'processing' || !isOnline || !auth) return;
+    if (!hasTranscriptTabs(state.phase)) setEvidence(null);
+  }, [state.phase]);
+
+  // Poll while transcription (C-015) or visit summary extraction (C-017) is processing; cleanup
+  // aborts the in-flight request and interval so polling stops cleanly on unmount, view change,
+  // or offline transitions.
+  useEffect(() => {
+    if (
+      (state.phase !== 'processing' && state.phase !== 'extraction_pending') ||
+      !isOnline ||
+      !auth
+    ) {
+      return;
+    }
+    const phaseAtStart = state.phase;
     let cancelled = false;
     const controller = new AbortController();
     let timer: number | null = null;
+    const isCurrent = () => mountedRef.current && !cancelled;
 
     const schedule = () => {
       if (!cancelled) {
@@ -396,6 +503,54 @@ export function ConsultationChatScreen({
           dispatch({ type: 'load/deleted', consultation });
           return;
         }
+
+        if (phaseAtStart === 'extraction_pending') {
+          try {
+            const response = await api.getVisitSummary(consultationId, {
+              auth,
+              signal: controller.signal,
+            });
+            if (cancelled) return;
+            dispatch({
+              type: 'summary/ready',
+              consultation,
+              recording: stateRef.current.recording,
+              summary: response.summary,
+              items: response.items,
+            });
+            if (response.summary.status === 'pending') schedule();
+          } catch (error) {
+            if (cancelled || isAbortError(error)) return;
+            if (error instanceof ApiError) {
+              if (error.kind === 'network') {
+                dispatch({ type: 'load/failed', failure: offlineChatFailure() });
+                return;
+              }
+              if (error.status === 410) {
+                dispatch({ type: 'load/expired' });
+                return;
+              }
+              if (error.status === 409) {
+                if (consultation.status === 'failed') {
+                  dispatch({
+                    type: 'load/extractionFailed',
+                    consultation,
+                    recording: stateRef.current.recording,
+                    segments: stateRef.current.segments,
+                  });
+                  return;
+                }
+                schedule();
+                return;
+              }
+              dispatch({ type: 'load/failed', failure: chatFailureFromError(error) });
+              return;
+            }
+            dispatch({ type: 'load/failed', failure: chatFailureFromError(error) });
+          }
+          return;
+        }
+
         const status = await api.getRecordingStatus(consultationId, {
           auth,
           signal: controller.signal,
@@ -420,12 +575,14 @@ export function ConsultationChatScreen({
               signal: controller.signal,
             });
             if (cancelled) return;
-            dispatch({
-              type: 'load/ready',
+            await fetchSummaryAndDispatch(
               consultation,
               recording,
-              segments: response.segments,
-            });
+              response.segments,
+              auth,
+              controller.signal,
+              isCurrent,
+            );
           } catch (error) {
             if (cancelled || isAbortError(error)) return;
             if (error instanceof ApiError) {
@@ -459,7 +616,7 @@ export function ConsultationChatScreen({
             recording,
             auth,
             controller.signal,
-            () => mountedRef.current && !cancelled,
+            isCurrent,
           );
           return;
         }
@@ -486,24 +643,37 @@ export function ConsultationChatScreen({
       if (timer !== null) window.clearTimeout(timer);
       controller.abort();
     };
-  }, [api, auth, consultationId, fetchTranscriptAndDispatch, isOnline, pollIntervalMs, state.phase]);
+  }, [
+    api,
+    auth,
+    consultationId,
+    fetchSummaryAndDispatch,
+    fetchTranscriptAndDispatch,
+    isOnline,
+    pollIntervalMs,
+    state.phase,
+  ]);
 
   const handleRetryTranscription = useCallback(async (): Promise<void> => {
-    if (!auth || stateRef.current.retrying) return;
+    if (!auth || stateRef.current.retryingTranscription) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-      dispatch({ type: 'retry/failed', message: CHAT_OFFLINE_MESSAGE });
+      dispatch({ type: 'transcriptionRetry/failed', message: CHAT_OFFLINE_MESSAGE });
       return;
     }
     actionAbortRef.current?.abort();
     const controller = new AbortController();
     actionAbortRef.current = controller;
-    dispatch({ type: 'retry/start' });
+    dispatch({ type: 'transcriptionRetry/start' });
     try {
       const consultation = await api.retryTranscription(consultationId, auth, {
         signal: controller.signal,
       });
       if (!mountedRef.current) return;
-      dispatch({ type: 'retry/accepted', consultation });
+      if (consultation.status === 'deleted') {
+        dispatch({ type: 'load/deleted', consultation });
+        return;
+      }
+      dispatch({ type: 'transcriptionRetry/accepted', consultation });
     } catch (error) {
       if (!mountedRef.current || isAbortError(error)) return;
       if (error instanceof ApiError) {
@@ -544,7 +714,7 @@ export function ConsultationChatScreen({
               return;
             }
             dispatch({
-              type: 'retry/refused',
+              type: 'transcriptionRetry/refused',
               consultation,
               recording,
               reason: rejectionFromRecording(recording),
@@ -560,27 +730,119 @@ export function ConsultationChatScreen({
               dispatch({ type: 'load/failed', failure });
               return;
             }
-            dispatch({ type: 'retry/failed', message: CHAT_ERROR_MESSAGE });
+            dispatch({ type: 'transcriptionRetry/failed', message: CHAT_ERROR_MESSAGE });
           }
           return;
         }
-        dispatch({ type: 'retry/failed', message: CHAT_ERROR_MESSAGE });
+        dispatch({ type: 'transcriptionRetry/failed', message: CHAT_ERROR_MESSAGE });
         return;
       }
-      dispatch({ type: 'retry/failed', message: CHAT_ERROR_MESSAGE });
+      dispatch({ type: 'transcriptionRetry/failed', message: CHAT_ERROR_MESSAGE });
     }
   }, [api, auth, consultationId, fetchTranscriptAndDispatch]);
 
-  const viewState = viewStateFor(state, isOnline);
+  const handleRetrySummary = useCallback(async (): Promise<void> => {
+    if (!auth || stateRef.current.retryingSummary) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      dispatch({ type: 'summaryRetry/failed', message: SUMMARY_RETRY_FAILED_MESSAGE });
+      return;
+    }
+    actionAbortRef.current?.abort();
+    const controller = new AbortController();
+    actionAbortRef.current = controller;
+    dispatch({ type: 'summaryRetry/start' });
+    try {
+      const consultation = await api.retrySummary(consultationId, auth, {
+        signal: controller.signal,
+      });
+      if (!mountedRef.current) return;
+      if (consultation.status === 'deleted') {
+        dispatch({ type: 'load/deleted', consultation });
+        return;
+      }
+      dispatch({ type: 'summaryRetry/accepted', consultation });
+    } catch (error) {
+      if (!mountedRef.current || isAbortError(error)) return;
+      if (error instanceof ApiError) {
+        if (error.kind === 'network') {
+          dispatch({ type: 'load/failed', failure: offlineChatFailure() });
+          return;
+        }
+        if (error.status === 410) {
+          dispatch({ type: 'load/expired' });
+          return;
+        }
+        if (error.status === 409) {
+          await loadConsultation();
+          return;
+        }
+        dispatch({ type: 'summaryRetry/failed', message: SUMMARY_RETRY_FAILED_MESSAGE });
+        return;
+      }
+      dispatch({ type: 'summaryRetry/failed', message: SUMMARY_RETRY_FAILED_MESSAGE });
+    }
+  }, [api, auth, consultationId, loadConsultation]);
+
+  const viewState = consultationViewStateFor(state, isOnline);
+  const tabbed = hasTranscriptTabs(state.phase);
   const transcriptAudio = useTranscriptAudio({
     api,
     consultationId,
     auth,
-    enabled: viewState === 'transcript' && isOnline,
+    enabled: Boolean(auth) && isOnline && tabbed,
     audioFactory,
     createObjectUrl,
     revokeObjectUrl,
   });
+
+  const segmentsById = useMemo(() => {
+    const map = new Map<string, TranscriptSegment>();
+    for (const segment of state.segments) map.set(segment.id, segment);
+    return map;
+  }, [state.segments]);
+
+  const handleSelectTab = useCallback(
+    (tab: 'explanation' | 'transcript'): void => {
+      if (tab === stateRef.current.activeTab) return;
+      if (transcriptAudio.state.status === 'playing') transcriptAudio.pause();
+      setEvidence(null);
+      dispatch({ type: 'tab/select', tab });
+    },
+    [transcriptAudio],
+  );
+
+  const handleTabKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLButtonElement>): void => {
+      const current = stateRef.current.activeTab;
+      let next: 'explanation' | 'transcript' | null = null;
+      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        next = current === 'explanation' ? 'transcript' : 'explanation';
+      } else if (event.key === 'Home') {
+        next = 'explanation';
+      } else if (event.key === 'End') {
+        next = 'transcript';
+      }
+      if (!next) return;
+      event.preventDefault();
+      handleSelectTab(next);
+      const target = next === 'explanation' ? explanationTabRef.current : transcriptTabRef.current;
+      target?.focus();
+    },
+    [handleSelectTab],
+  );
+
+  const handleOpenSource = useCallback(
+    (selection: SummarySourceSelection): void => {
+      setEvidence(selection);
+      if (selection.segment) void transcriptAudio.prepareSegment(selection.segment);
+    },
+    [transcriptAudio],
+  );
+
+  const handleCloseEvidence = useCallback((): void => {
+    if (transcriptAudio.state.status === 'playing') transcriptAudio.pause();
+    setEvidence(null);
+  }, [transcriptAudio]);
 
   const replacementActions = (
     <div className="grid grid-cols-1 gap-space-3 phablet:grid-cols-2">
@@ -606,12 +868,21 @@ export function ConsultationChatScreen({
     );
   }
 
+  const explanationTabSelected = state.activeTab === 'explanation';
+
   return (
     <main
       id="main-content"
       data-chat-state={viewState}
-      data-retrying={state.retrying ? 'true' : 'false'}
-      aria-busy={viewState === 'processing' || state.retrying}
+      data-retrying={
+        state.retryingTranscription || state.retryingSummary ? 'true' : 'false'
+      }
+      aria-busy={
+        viewState === 'processing' ||
+        state.phase === 'extraction_pending' ||
+        state.retryingTranscription ||
+        state.retryingSummary
+      }
       className="mx-auto flex w-full max-w-tablet flex-1 flex-col gap-space-5 px-screen-margin py-space-5"
     >
       <ChatHeader consultation={state.consultation} recording={state.recording} />
@@ -679,66 +950,111 @@ export function ConsultationChatScreen({
       )}
 
       {viewState === 'processing' && (
-        <section
-          aria-labelledby="processing-title"
-          className="flex flex-col gap-space-5 rounded-xl border-1 border-neutral-300 bg-surface p-space-5 shadow-1"
-        >
-          <div className="flex flex-col items-center gap-space-3 text-center">
-            <ProcessingMotion className={`${styles.motionFrame} mx-auto`} />
-            <div className="flex flex-col gap-space-2">
-              <h2 id="processing-title" className="font-display text-heading-md text-primary-900">
-                {CHAT_PROCESSING_TITLE}
-              </h2>
-              <p className="text-pretty font-body text-body-md text-text-secondary">
-                {CHAT_PROCESSING_NOTE}
-              </p>
-            </div>
-            <p
-              role="status"
-              aria-live="polite"
-              className="font-body text-label text-primary-700"
-            >
-              {CHAT_PROCESSING_STATUS}
-            </p>
-          </div>
-
-          <ol aria-label="Processing steps" className="flex w-full flex-col gap-space-3">
-            {CHAT_PROCESSING_STEPS.map((step, index) => {
-              const active = index === 0;
-              return (
-                <li
-                  key={step.id}
-                  aria-current={active ? 'step' : undefined}
-                  className="flex items-start gap-space-3"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`mt-space-2 size-space-3 shrink-0 rounded-full ${
-                      active
-                        ? `bg-primary-700 ${styles.processingPulse}`
-                        : 'border-1 border-neutral-500 bg-surface'
-                    }`}
-                  />
-                  <div className="flex flex-col gap-space-1">
-                    <p className="font-body text-label text-primary-900">
-                      {step.label}{' '}
-                      <span className="font-body text-caption text-text-secondary">
-                        — {active ? CHAT_STEP_IN_PROGRESS_LABEL : CHAT_STEP_WAITING_LABEL}
-                      </span>
-                    </p>
-                    <p className="font-body text-caption text-text-secondary">
-                      {step.description}
-                    </p>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
+        <ProcessingPanel
+          title={CHAT_PROCESSING_TITLE}
+          note={CHAT_PROCESSING_NOTE}
+          status={CHAT_PROCESSING_STATUS}
+          activeStepIndex={0}
+        />
       )}
 
-      {viewState === 'transcript' && (
-        <TranscriptView segments={state.segments} audio={transcriptAudio} />
+      {tabbed && (
+        <div className="flex flex-col gap-space-4">
+          <div
+            role="tablist"
+            aria-label="Consultation views"
+            className="inline-flex self-start gap-space-1 rounded-md bg-surface-secondary p-space-1"
+          >
+            <button
+              ref={explanationTabRef}
+              type="button"
+              role="tab"
+              id="tab-explanation"
+              aria-selected={explanationTabSelected}
+              aria-controls="panel-explanation"
+              tabIndex={explanationTabSelected ? 0 : -1}
+              onClick={() => handleSelectTab('explanation')}
+              onKeyDown={handleTabKeyDown}
+              className={`min-h-touch-target rounded-sm px-space-3 py-space-1 font-body text-label transition-colors ${
+                explanationTabSelected
+                  ? 'bg-surface text-primary-900 shadow-1'
+                  : 'text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              Explanation
+            </button>
+            <button
+              ref={transcriptTabRef}
+              type="button"
+              role="tab"
+              id="tab-transcript"
+              aria-selected={!explanationTabSelected}
+              aria-controls="panel-transcript"
+              tabIndex={explanationTabSelected ? -1 : 0}
+              onClick={() => handleSelectTab('transcript')}
+              onKeyDown={handleTabKeyDown}
+              className={`min-h-touch-target rounded-sm px-space-3 py-space-1 font-body text-label transition-colors ${
+                !explanationTabSelected
+                  ? 'bg-surface text-primary-900 shadow-1'
+                  : 'text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              Transcript
+            </button>
+          </div>
+
+          <section
+            id="panel-explanation"
+            role="tabpanel"
+            aria-labelledby="tab-explanation"
+            hidden={!explanationTabSelected}
+            className={
+              explanationTabSelected ? 'flex flex-col gap-space-4' : 'hidden'
+            }
+          >
+            {state.phase === 'visit_summary' && (
+              <VisitSummaryView
+                items={state.summaryItems}
+                segmentsById={segmentsById}
+                selectedSourceId={evidence?.sourceId ?? null}
+                onOpenSource={handleOpenSource}
+              />
+            )}
+            {state.phase === 'extraction_pending' && (
+              <ProcessingPanel
+                title={SUMMARY_PENDING_TITLE}
+                note={SUMMARY_PENDING_NOTE}
+                status={SUMMARY_PENDING_STATUS}
+                activeStepIndex={1}
+              />
+            )}
+            {state.phase === 'extraction_failed' && (
+              <ExtractionFailedView
+                retrying={state.retryingSummary}
+                retryFailure={state.summaryRetryFailure}
+                canRetry={isOnline}
+                onRetry={() => void handleRetrySummary()}
+              />
+            )}
+            {state.phase === 'no_instructions' && (
+              <NoInstructionsNotice message={SUMMARY_NO_INSTRUCTIONS_MESSAGE} />
+            )}
+          </section>
+
+          <TranscriptView
+            segments={state.segments}
+            audio={transcriptAudio}
+            hidden={explanationTabSelected}
+          />
+        </div>
+      )}
+
+      {evidence && state.phase === 'visit_summary' && (
+        <SummaryEvidencePanel
+          selection={evidence}
+          audio={transcriptAudio}
+          onClose={handleCloseEvidence}
+        />
       )}
 
       {viewState === 'transcript_unavailable' && (
@@ -760,27 +1076,27 @@ export function ConsultationChatScreen({
               </p>
             </div>
           </div>
-          {state.retryFailure && (
+          {state.transcriptionRetryFailure && (
             <p role="alert" className="font-body text-body-md text-error-900">
-              {state.retryFailure}
+              {state.transcriptionRetryFailure}
             </p>
           )}
           <div>
             <button
               type="button"
               onClick={() => void handleRetryTranscription()}
-              disabled={state.retrying || !isOnline}
+              disabled={state.retryingTranscription || !isOnline}
               className={PRIMARY_BUTTON_CLASS}
             >
               <RetryIcon className="size-icon shrink-0" />
               <span>
-                {state.retrying
+                {state.retryingTranscription
                   ? CHAT_RETRYING_TRANSCRIPTION_STATUS
                   : CHAT_RETRY_TRANSCRIPTION_LABEL}
               </span>
             </button>
           </div>
-          {state.retrying && (
+          {state.retryingTranscription && (
             <p role="status" aria-live="polite" className="font-body text-caption">
               {CHAT_RETRYING_TRANSCRIPTION_STATUS}
             </p>

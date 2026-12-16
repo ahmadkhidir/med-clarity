@@ -1,8 +1,9 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 /**
- * Consultation Chat transcript, playback, and transcription states (screen
- * 04-consultation-chat, FEAT-003, C-006, C-013, C-014, C-015, C-016).
+ * Consultation Chat transcript, playback, transcription, visit summary, and extraction states
+ * (screen 04-consultation-chat, FEAT-003, FEAT-004, C-006, C-013, C-014, C-015, C-016, C-017,
+ * C-028).
  *
  * Every API response is mocked deterministically; no live network request is made. The
  * Playwright projects render every state at Mobile, Phablet, Tablet, and Desktop.
@@ -82,6 +83,82 @@ function transcripts() {
   ];
 }
 
+function visitSummary(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'summary-playwright',
+    consultationId: CONSULTATION_ID,
+    status: 'ready',
+    createdAt: '2026-12-14T10:06:00Z',
+    updatedAt: '2026-12-14T10:06:00Z',
+    ...overrides,
+  };
+}
+
+function summaryItem(
+  id: string,
+  section: string,
+  position: number,
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    id,
+    summaryId: 'summary-playwright',
+    section,
+    text: `${section} item ${id}`,
+    position,
+    flags: [],
+    genericName: null,
+    createdAt: '2026-12-14T10:06:00Z',
+    sources: [
+      {
+        id: `source-${id}`,
+        summaryItemId: id,
+        segmentId: 'seg-1',
+        quote: `Quoted line for ${id}`,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function richSummaryItems() {
+  return [
+    summaryItem('condition-1', 'condition', 1, { text: 'Higher blood pressure today' }),
+    summaryItem('condition-0', 'condition', 0, { text: 'Blood pressure check' }),
+    summaryItem('tests-1', 'tests', 0, {
+      text: 'Fasting blood sugar test',
+      flags: ['result_not_in_visit'],
+      sources: [
+        {
+          id: 'source-tests-1',
+          summaryItemId: 'tests-1',
+          segmentId: 'seg-1',
+          quote:
+            'Please do a fasting blood sugar test before you come back in two weeks.',
+        },
+      ],
+    }),
+    summaryItem('medicine-brand', 'medicines', 0, {
+      text: 'Norvasc',
+      genericName: 'Amlodipine',
+      flags: ['unconfirmed_dose', 'similar_medicine_name'],
+    }),
+    summaryItem('medicine-generic', 'medicines', 1, {
+      text: 'Amlodipine 5 mg',
+      genericName: 'Amlodipine',
+    }),
+    summaryItem('medicine-unverified', 'medicines', 2, {
+      text: 'Herbal mix',
+      flags: ['unverified_medicine'],
+    }),
+    summaryItem('follow-up-0', 'follow_up', 0, {
+      text: 'Return in two weeks',
+      flags: ['corrected_instruction'],
+    }),
+    summaryItem('follow-up-1', 'follow_up', 1, { text: 'Return in four weeks' }),
+  ];
+}
+
 type Reply =
   | { kind: 'json'; status: number; body: unknown; delayMs?: number }
   | { kind: 'audio'; bytes: number[] }
@@ -111,6 +188,8 @@ interface ChatMockOptions {
   recording?: () => Reply;
   transcript?: () => Reply;
   retry?: () => Reply;
+  summary?: () => Reply;
+  retrySummary?: () => Reply;
   audio?: () => Reply;
 }
 
@@ -126,6 +205,12 @@ async function mockChatApi(page: Page, options: ChatMockOptions = {}) {
   const transcriptReply = options.transcript ?? sequence([json(200, { segments: transcripts() })]);
   const retryReply =
     options.retry ??
+    sequence([json(202, consultation({ status: 'processing' }))]);
+  const summaryReply =
+    options.summary ??
+    sequence([json(200, { summary: visitSummary(), items: [] })]);
+  const retrySummaryReply =
+    options.retrySummary ??
     sequence([json(202, consultation({ status: 'processing' }))]);
   const audioReply =
     options.audio ??
@@ -208,6 +293,20 @@ async function mockChatApi(page: Page, options: ChatMockOptions = {}) {
       request.method() === 'POST'
     ) {
       await fulfill(retryReply());
+      return;
+    }
+    if (
+      url.pathname === `/consultations/${CONSULTATION_ID}/summary` &&
+      request.method() === 'GET'
+    ) {
+      await fulfill(summaryReply());
+      return;
+    }
+    if (
+      url.pathname === `/consultations/${CONSULTATION_ID}/summary/retry` &&
+      request.method() === 'POST'
+    ) {
+      await fulfill(retrySummaryReply());
       return;
     }
     if (
@@ -315,8 +414,13 @@ async function installFakeAudio(page: Page): Promise<void> {
   });
 }
 
-async function expectState(page: Page, state: string) {
-  await expect(page.locator('main')).toHaveAttribute('data-chat-state', state);
+async function expectState(page: Page, state: string, timeout?: number) {
+  await expect(page.locator('main')).toHaveAttribute('data-chat-state', state, { timeout });
+}
+
+async function openTranscriptTab(page: Page) {
+  await page.getByRole('tab', { name: 'Transcript' }).click();
+  await expectState(page, 'transcript');
 }
 
 async function expectNoHorizontalOverflow(page: Page) {
@@ -345,7 +449,10 @@ test.describe('Consultation Chat transcript view and transcription states (FEAT-
       json(200, consultation({ status: 'processing' })),
       json(200, consultation()),
     ]);
-    const transcriptReplies = sequence([json(200, { segments: transcripts() })]);
+    const transcriptReplies = sequence([
+      json(409, errorEnvelope('transcription_pending', 'Transcription is pending.', false)),
+      json(200, { segments: transcripts() }),
+    ]);
     const api = await mockChatApi(page, {
       consultation: consultationReplies,
       transcript: transcriptReplies,
@@ -364,7 +471,8 @@ test.describe('Consultation Chat transcript view and transcription states (FEAT-
     ).toBeVisible();
     await expectNoHorizontalOverflow(page);
 
-    await expectState(page, 'transcript');
+    await expectState(page, 'no_instructions');
+    await openTranscriptTab(page);
     await expect(page.getByRole('tab', { name: 'Transcript' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -415,7 +523,8 @@ test.describe('Consultation Chat transcript view and transcription states (FEAT-
     await installFakeAudio(page);
     const api = await mockChatApi(page);
     await page.goto(CHAT_ROUTE);
-    await expectState(page, 'transcript');
+    await expectState(page, 'no_instructions');
+    await openTranscriptTab(page);
 
     const clinicianLine = page.getByRole('button', { name: /Take one tablet after breakfast/ });
     await clinicianLine.click();
@@ -465,7 +574,8 @@ test.describe('Consultation Chat transcript view and transcription states (FEAT-
       ]),
     });
     await page.goto(CHAT_ROUTE);
-    await expectState(page, 'transcript');
+    await expectState(page, 'no_instructions');
+    await openTranscriptTab(page);
 
     await page.getByRole('button', { name: /Take one tablet after breakfast/ }).click();
     await expect(
@@ -559,7 +669,8 @@ test.describe('Consultation Chat transcript view and transcription states (FEAT-
     ).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Transcript unavailable' })).toHaveCount(0);
 
-    await expectState(page, 'transcript');
+    await expectState(page, 'no_instructions');
+    await openTranscriptTab(page);
     await expect(page.getByText('Take one tablet after breakfast.')).toBeVisible();
     const retryCall = api.calls.find((call) => call.path.endsWith('/transcription/retry'));
     expect(retryCall?.method).toBe('POST');
@@ -572,7 +683,8 @@ test.describe('Consultation Chat transcript view and transcription states (FEAT-
     await seedFlow(page);
     const api = await mockChatApi(page);
     await page.goto(CHAT_ROUTE);
-    await expectState(page, 'transcript');
+    await expectState(page, 'no_instructions');
+    await openTranscriptTab(page);
     await expect(page.getByText('Take one tablet after breakfast.')).toBeVisible();
 
     await setBrowserOnline(page, false);
@@ -620,13 +732,299 @@ test.describe('Consultation Chat transcript view and transcription states (FEAT-
     });
     await page.goto(CHAT_ROUTE);
     await expectState(page, 'error');
-    await expect(page.getByRole('heading', { name: "We couldn't open this consultation" })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: "We couldn't open this consultation" }),
+    ).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open Settings' })).toHaveAttribute(
       'href',
       '/settings',
     );
     await page.getByRole('button', { name: 'Try again' }).click();
+    await expectState(page, 'no_instructions');
+    await expect(page.getByRole('tab', { name: 'Transcript' })).toBeVisible();
+  });
+});
+
+test.describe('Consultation Chat visit summary and extraction states (FEAT-004)', () => {
+  test('shows the five summary sections, flags, sources, and opens evidence playback', async ({
+    page,
+  }) => {
+    await seedFlow(page);
+    await installFakeAudio(page);
+    const api = await mockChatApi(page, {
+      summary: sequence([
+        json(200, { summary: visitSummary(), items: richSummaryItems() }),
+      ]),
+    });
+
+    await page.goto(CHAT_ROUTE);
+    await expectState(page, 'visit_summary');
+    await expect(page.getByRole('tab', { name: 'Explanation' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(page.getByRole('tab', { name: 'Transcript' })).toBeVisible();
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+
+    const headings = page.locator('[data-summary="ready"] h3');
+    await expect(headings).toHaveText([
+      'Condition',
+      'Tests',
+      'Medicines',
+      'Follow-up',
+      'Warning signs',
+    ]);
+
+    const conditionItems = page.locator(
+      '[data-summary-section="condition"] [data-summary-item]',
+    );
+    await expect(conditionItems).toHaveCount(2);
+    await expect(conditionItems.nth(0)).toHaveAttribute('data-summary-item', 'condition-0');
+    await expect(conditionItems.nth(1)).toHaveAttribute('data-summary-item', 'condition-1');
+
+    const followUpItems = page.locator(
+      '[data-summary-section="follow_up"] [data-summary-item]',
+    );
+    await expect(followUpItems.nth(0)).toContainText('Return in two weeks');
+    await expect(followUpItems.nth(1)).toContainText('Return in four weeks');
+
+    await expect(page.getByText('The visit did not cover warning signs.')).toBeVisible();
+    await expect(page.getByText('Norvasc (generic: Amlodipine)')).toBeVisible();
+    await expect(page.getByText('Amlodipine 5 mg', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Amlodipine 5 mg \(generic:/)).toHaveCount(0);
+
+    await expect(page.getByText('Dose unconfirmed')).toBeVisible();
+    await expect(page.getByText('Check the medicine pack or ask the clinician.')).toBeVisible();
+    await expect(page.getByText('Similar medicine name')).toBeVisible();
+    await expect(
+      page.getByText('Check the medicine pack or ask the clinician which one to take.'),
+    ).toBeVisible();
+    await expect(page.getByText('Result not in this visit.')).toBeVisible();
+    await expect(page.getByText('Corrected', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('The clinician corrected this instruction later.'),
+    ).toBeVisible();
+    await expect(page.getByText('Unverified medicine')).toBeVisible();
+    await expect(
+      page.getByText(
+        'This medicine is not in the medicine reference. Check the pack or ask the clinician.',
+      ),
+    ).toBeVisible();
+
+    const sourceButton = page.getByRole('button', {
+      name: /Please do a fasting blood sugar test before you come back in two weeks/,
+    });
+    await expect(sourceButton).toContainText('Clinician · 00:42');
+    await sourceButton.click();
+
+    const dialog = page.getByRole('dialog', { name: 'Source in transcript' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText(
+      'Please do a fasting blood sugar test before you come back in two weeks.',
+    );
+    await expect(dialog).toContainText('00:42');
+    const playButton = dialog.getByRole('button', { name: 'Play segment (00:42)' });
+    await expect(playButton).toBeVisible();
+    await playButton.click();
+    await expect(dialog.getByText('Playing from 00:42')).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Keyboard tab navigation switches the Explanation/Transcript tabs.
+    await page.getByRole('tab', { name: 'Explanation' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('tab', { name: 'Transcript' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     await expectState(page, 'transcript');
     await expect(page.getByText('Take one tablet after breakfast.')).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByRole('tab', { name: 'Explanation' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expectState(page, 'visit_summary');
+
+    const summaryCall = api.calls.find((call) => call.path.endsWith('/summary'));
+    expect(summaryCall?.headers.authorization).toBe(`Bearer ${ACCESS_TOKEN}`);
+    expect(summaryCall?.headers['x-session-key']).toBe(SESSION_KEY);
+    expect(summaryCall?.headers['x-correlation-id']).toBeTruthy();
+  });
+
+  test('shows the audio-expired copy in summary evidence while keeping quote and timestamp', async ({
+    page,
+  }) => {
+    await seedFlow(page);
+    await installFakeAudio(page);
+    await mockChatApi(page, {
+      summary: sequence([
+        json(200, { summary: visitSummary(), items: richSummaryItems() }),
+      ]),
+      audio: sequence([
+        json(410, errorEnvelope('recording_expired', 'Recording audio expired.', false)),
+      ]),
+    });
+
+    await page.goto(CHAT_ROUTE);
+    await expectState(page, 'visit_summary');
+    await page
+      .getByRole('button', { name: /Quoted line for medicine-brand/ })
+      .click();
+
+    const dialog = page.getByRole('dialog', { name: 'Source in transcript' });
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByText('Audio expired. The transcript is kept for 14 days.'),
+    ).toBeVisible();
+    await expect(dialog.getByText('Quoted line for medicine-brand')).toBeVisible();
+    await expect(dialog).toContainText('00:42');
+    await expect(dialog.getByRole('button', { name: /Play segment/ })).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test('shows fixed empty-section copy for sections with no item', async ({ page }) => {
+    await seedFlow(page);
+    await mockChatApi(page, {
+      summary: sequence([
+        json(200, {
+          summary: visitSummary(),
+          items: [summaryItem('condition-only', 'condition', 0, { text: 'High blood pressure' })],
+        }),
+      ]),
+    });
+
+    await page.goto(CHAT_ROUTE);
+    await expectState(page, 'visit_summary');
+    await expect(page.getByText('High blood pressure')).toBeVisible();
+    await expect(page.getByText('The visit did not cover tests.')).toBeVisible();
+    await expect(page.getByText('No medicine was mentioned.')).toBeVisible();
+    await expect(page.getByText('The visit did not cover follow-up.')).toBeVisible();
+    await expect(page.getByText('The visit did not cover warning signs.')).toBeVisible();
+  });
+
+  test('shows the no-clinician-instructions notice with zero items and keeps the Transcript tab', async ({
+    page,
+  }) => {
+    await seedFlow(page);
+    await mockChatApi(page);
+    await page.goto(CHAT_ROUTE);
+    await expectState(page, 'no_instructions');
+    await expect(
+      page.getByText('No clinician instructions were found in this recording.'),
+    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Condition' })).toHaveCount(0);
+    await expect(page.getByText('No medicine was mentioned.')).toHaveCount(0);
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Transcript' })).toBeVisible();
+    await openTranscriptTab(page);
+    await expect(page.getByText('Take one tablet after breakfast.')).toBeVisible();
+  });
+
+  test('shows Extraction pending with the Building the visit summary step and readable transcript', async ({
+    page,
+  }) => {
+    await seedFlow(page);
+    await installFakeAudio(page);
+    let summaryCalls = 0;
+    const api = await mockChatApi(page, {
+      consultation: () => json(200, consultation({ status: 'processing' })),
+      transcript: () => json(200, { segments: transcripts() }),
+      summary: () => {
+        summaryCalls += 1;
+        if (summaryCalls === 1) {
+          return json(
+            409,
+            errorEnvelope('summary_pending', 'Visit summary is pending.', true),
+          );
+        }
+        return json(200, {
+          summary: visitSummary(),
+          items: [summaryItem('condition-1', 'condition', 0, { text: 'Higher blood pressure' })],
+        });
+      },
+    });
+
+    await page.goto(CHAT_ROUTE);
+    await expectState(page, 'extraction_pending');
+    await expect(
+      page.getByRole('heading', { name: 'Building your visit summary' }),
+    ).toBeVisible();
+    const steps = page.locator('ol[aria-label="Processing steps"] > li');
+    await expect(steps).toHaveCount(3);
+    await expect(steps.nth(0)).toContainText('Transcribing');
+    await expect(steps.nth(0)).toContainText('Done');
+    await expect(steps.nth(1)).toContainText('Building the visit summary');
+    await expect(steps.nth(1)).toContainText('In progress');
+    await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
+    await expect(steps.nth(2)).toContainText('Writing the explanation');
+    await expect(steps.nth(2)).toContainText('Waiting');
+    await expect(page.getByRole('heading', { name: 'Condition' })).toHaveCount(0);
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Transcript' })).toBeVisible();
+
+    await openTranscriptTab(page);
+    await page.getByRole('button', { name: /Take one tablet after breakfast/ }).click();
+    await expect(page.getByText('Playing from 00:42')).toBeVisible();
+
+    await page.getByRole('tab', { name: 'Explanation' }).click();
+    await expectState(page, 'visit_summary', 6000);
+    await expect(page.getByText('Higher blood pressure')).toBeVisible();
+    const summaryCall = api.calls.find((call) => call.path.endsWith('/summary'));
+    expect(summaryCall?.headers.authorization).toBe(`Bearer ${ACCESS_TOKEN}`);
+  });
+
+  test('shows Extraction failed, retries through C-028, and returns to failed on repeated failure', async ({
+    page,
+  }) => {
+    await seedFlow(page);
+    await installFakeAudio(page);
+    let consultationStatus: 'failed' | 'processing' = 'failed';
+    const api = await mockChatApi(page, {
+      consultation: () => json(200, consultation({ status: consultationStatus })),
+      transcript: () => json(200, { segments: transcripts() }),
+      summary: () =>
+        json(409, errorEnvelope('summary_failed', 'Visit summary extraction failed.', true)),
+      retrySummary: () => {
+        consultationStatus = 'processing';
+        return json(202, consultation({ status: 'processing' }));
+      },
+    });
+
+    await page.goto(CHAT_ROUTE);
+    await expectState(page, 'extraction_failed');
+    await expect(
+      page.getByRole('heading', { name: 'Visit summary unavailable' }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retry summary' })).toBeEnabled();
+    await expect(page.getByRole('heading', { name: 'Condition' })).toHaveCount(0);
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+
+    await openTranscriptTab(page);
+    await expect(page.getByText('Take one tablet after breakfast.')).toBeVisible();
+    await page.getByRole('tab', { name: 'Explanation' }).click();
+    await expectState(page, 'extraction_failed');
+
+    await page.getByRole('button', { name: 'Retry summary' }).click();
+    await expectState(page, 'extraction_pending');
+    await expect(
+      page.getByRole('heading', { name: 'Building your visit summary' }),
+    ).toBeVisible();
+
+    const retryCall = api.calls.find((call) => call.path.endsWith('/summary/retry'));
+    expect(retryCall?.method).toBe('POST');
+    expect(retryCall?.headers.authorization).toBe(`Bearer ${ACCESS_TOKEN}`);
+    expect(retryCall?.headers['x-session-key']).toBe(SESSION_KEY);
+
+    consultationStatus = 'failed';
+    await expectState(page, 'extraction_failed', 6000);
+    await expect(
+      page.getByRole('heading', { name: 'Visit summary unavailable' }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retry summary' })).toBeEnabled();
+    await expect(page.getByRole('heading', { name: 'Condition' })).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
   });
 });

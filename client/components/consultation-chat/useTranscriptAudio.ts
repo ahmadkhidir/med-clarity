@@ -16,6 +16,7 @@ import type { ConsultationAuth, TranscriptSegment } from '@/lib/api/types';
 export type TranscriptAudioStatus =
   | 'idle'
   | 'loading'
+  | 'ready'
   | 'playing'
   | 'paused'
   | 'ended'
@@ -41,6 +42,7 @@ export interface UseTranscriptAudioOptions {
 export interface TranscriptAudioController {
   state: TranscriptAudioState;
   playSegment: (segment: TranscriptSegment) => Promise<void>;
+  prepareSegment: (segment: TranscriptSegment) => Promise<void>;
   pause: () => void;
   resume: () => Promise<void>;
   replay: () => Promise<void>;
@@ -243,6 +245,39 @@ export function useTranscriptAudio({
     [applyState, destroyAudio],
   );
 
+  const ensureAudio = useCallback(
+    async (segment: TranscriptSegment, token: number): Promise<HTMLAudioElement | null> => {
+      let audio = audioRef.current;
+      if (audio) return audio;
+      loadAbortRef.current?.abort();
+      const controller = new AbortController();
+      loadAbortRef.current = controller;
+      try {
+        const result = await apiRef.current.getRecordingAudio(consultationId, {
+          auth: authRef.current!,
+          signal: controller.signal,
+        });
+        if (!mountedRef.current || token !== loadTokenRef.current) return null;
+        const url = createObjectUrlRef.current(result.blob);
+        objectUrlRef.current = url;
+        audio = audioFactoryRef.current(url);
+        audioRef.current = audio;
+        attachListeners(audio);
+        return audio;
+      } catch (error) {
+        if (!mountedRef.current || token !== loadTokenRef.current) return null;
+        if (isAbortError(error)) return null;
+        if (error instanceof ApiError && error.status === 410) {
+          applyState({ status: 'expired', lineId: segment.id });
+          return null;
+        }
+        applyState({ status: 'error', lineId: segment.id });
+        return null;
+      }
+    },
+    [applyState, attachListeners, consultationId],
+  );
+
   const playSegment = useCallback(
     async (segment: TranscriptSegment): Promise<void> => {
       if (!enabled || !authRef.current) return;
@@ -256,39 +291,45 @@ export function useTranscriptAudio({
       applyState({ status: 'loading', lineId: segment.id });
       const token = loadTokenRef.current + 1;
       loadTokenRef.current = token;
-
-      let audio = audioRef.current;
-      if (!audio) {
-        loadAbortRef.current?.abort();
-        const controller = new AbortController();
-        loadAbortRef.current = controller;
-        try {
-          const result = await apiRef.current.getRecordingAudio(consultationId, {
-            auth: authRef.current,
-            signal: controller.signal,
-          });
-          if (!mountedRef.current || token !== loadTokenRef.current) return;
-          const url = createObjectUrlRef.current(result.blob);
-          objectUrlRef.current = url;
-          audio = audioFactoryRef.current(url);
-          audioRef.current = audio;
-          attachListeners(audio);
-        } catch (error) {
-          if (!mountedRef.current || token !== loadTokenRef.current) return;
-          if (isAbortError(error)) return;
-          if (error instanceof ApiError && error.status === 410) {
-            applyState({ status: 'expired', lineId: segment.id });
-            return;
-          }
-          applyState({ status: 'error', lineId: segment.id });
-          return;
-        }
-      }
+      const audio = await ensureAudio(segment, token);
+      if (!audio) return;
 
       endSecondsRef.current = segment.endSeconds;
       await startPlayback(audio, segment.startSeconds, token);
     },
-    [applyState, attachListeners, consultationId, enabled, startPlayback],
+    [applyState, ensureAudio, enabled, startPlayback],
+  );
+
+  const prepareSegment = useCallback(
+    async (segment: TranscriptSegment): Promise<void> => {
+      if (!enabled || !authRef.current) return;
+      const current = stateRef.current;
+      if (current.status === 'expired') {
+        applyState({ status: 'expired', lineId: segment.id });
+        return;
+      }
+
+      endSecondsRef.current = segment.endSeconds;
+      startSecondsRef.current = segment.startSeconds;
+      applyState({ status: 'loading', lineId: segment.id });
+      const token = loadTokenRef.current + 1;
+      loadTokenRef.current = token;
+      const audio = await ensureAudio(segment, token);
+      if (!audio) return;
+      try {
+        audio.pause();
+      } catch {
+        // Pausing before evidence playback starts is best effort.
+      }
+      try {
+        audio.currentTime = segment.startSeconds;
+      } catch {
+        // Seeking before metadata is ready falls back to playback start.
+      }
+      if (token !== loadTokenRef.current || !mountedRef.current) return;
+      applyState({ status: 'ready', lineId: segment.id });
+    },
+    [applyState, ensureAudio, enabled],
   );
 
   const pause = useCallback(() => {
@@ -309,7 +350,11 @@ export function useTranscriptAudio({
     const lineId = stateRef.current.lineId;
     if (!audio || !lineId) return;
     const token = loadTokenRef.current;
-    if (stateRef.current.status === 'ended' || stateRef.current.status === 'blocked') {
+    if (
+      stateRef.current.status === 'ended' ||
+      stateRef.current.status === 'blocked' ||
+      stateRef.current.status === 'ready'
+    ) {
       await startPlayback(audio, startSecondsRef.current, token);
       return;
     }
@@ -326,5 +371,5 @@ export function useTranscriptAudio({
     await startPlayback(audio, startSecondsRef.current, token);
   }, [applyState, startPlayback]);
 
-  return { state, playSegment, pause, resume, replay };
+  return { state, playSegment, prepareSegment, pause, resume, replay };
 }
