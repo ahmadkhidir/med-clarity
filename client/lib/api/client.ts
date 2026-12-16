@@ -1,19 +1,49 @@
 import type {
+  AcceptedAudioMimeType,
   CaptureClinicianConsentInput,
+  ClientRecording,
   ClinicianConsentMethod,
   ConsentRecord,
   ConsultationAuth,
   GetConsentResponse,
+  GetRecordingStatusResponse,
   StartConsultationResponse,
+  UploadRecordingInput,
+  UploadRecordingResponse,
 } from './types';
 
 /**
- * Typed HTTP client for the frozen MedClarity contracts used by the consent flow.
+ * Typed HTTP client for the frozen MedClarity contracts used by the consent and recording
+ * flows.
  *
- * Anchors: C-004, C-008, C-009, C-010, C-011, FEAT-001, NFR-015, NFR-021.
+ * Anchors: C-004, C-008-C-014, FEAT-001, FEAT-002, NFR-015, NFR-020, NFR-021, NFR-035.
  */
 
 export const DEFAULT_API_BASE_URL = 'http://localhost:8000';
+export const RECORDING_AUDIO_EXPIRED_MESSAGE = 'Audio expired. The transcript is kept for 14 days.';
+
+const ACCEPTED_AUDIO_MIME_TYPES = [
+  'audio/webm',
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/wav',
+] as const;
+const RECORDING_STATUSES = [
+  'uploaded',
+  'accepted',
+  'rejected',
+  'transcribed',
+  'deleted',
+] as const;
+const RECORDING_REJECTION_REASONS = [
+  'microphone_denied',
+  'no_speech',
+  'too_long',
+  'unsupported_format',
+  'upload_failed',
+] as const;
+const MAX_RECORDING_DURATION_SECONDS = 600;
+const MAX_RECORDING_SIZE_BYTES = 26214400;
 
 export type ApiErrorKind = 'http' | 'network' | 'invalid-response';
 
@@ -50,6 +80,42 @@ export interface RequestOptions {
 
 export interface GetConsentOptions extends RequestOptions {
   auth: ConsultationAuth;
+}
+
+export interface GetRecordingStatusOptions extends RequestOptions {
+  auth: ConsultationAuth;
+}
+
+export interface GetRecordingAudioOptions extends RequestOptions {
+  auth: ConsultationAuth;
+  /** Optional byte range (for example `bytes=0-1023`) for C-014 seeking. */
+  range?: string;
+}
+
+export interface RecordingAudio {
+  status: 200 | 206;
+  blob: Blob;
+  mimeType: AcceptedAudioMimeType;
+  acceptRanges: string | null;
+  contentRange: string | null;
+}
+
+/** Recording routes from C-012, C-013, and C-014. */
+export interface RecordingApi {
+  uploadRecording(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: UploadRecordingInput,
+    options?: RequestOptions,
+  ): Promise<UploadRecordingResponse>;
+  getRecordingStatus(
+    consultationId: string,
+    options: GetRecordingStatusOptions,
+  ): Promise<GetRecordingStatusResponse>;
+  getRecordingAudio(
+    consultationId: string,
+    options: GetRecordingAudioOptions,
+  ): Promise<RecordingAudio>;
 }
 
 export interface MedClarityApiClientOptions {
@@ -155,6 +221,72 @@ function parseGetConsentResponse(value: unknown): GetConsentResponse {
   return { consent: parseConsentRecord(value.consent) };
 }
 
+function isAcceptedAudioMimeType(value: unknown): value is AcceptedAudioMimeType {
+  return (
+    typeof value === 'string' &&
+    (ACCEPTED_AUDIO_MIME_TYPES as readonly string[]).includes(value)
+  );
+}
+
+function isClientRecording(value: unknown): value is ClientRecording {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.status === 'string' &&
+    (RECORDING_STATUSES as readonly string[]).includes(value.status) &&
+    typeof value.durationSeconds === 'number' &&
+    Number.isInteger(value.durationSeconds) &&
+    value.durationSeconds >= 0 &&
+    value.durationSeconds <= MAX_RECORDING_DURATION_SECONDS &&
+    isAcceptedAudioMimeType(value.mimeType) &&
+    typeof value.sizeBytes === 'number' &&
+    Number.isInteger(value.sizeBytes) &&
+    value.sizeBytes >= 0 &&
+    value.sizeBytes <= MAX_RECORDING_SIZE_BYTES &&
+    (value.rejectionReason === null ||
+      (typeof value.rejectionReason === 'string' &&
+        (RECORDING_REJECTION_REASONS as readonly string[]).includes(value.rejectionReason))) &&
+    typeof value.uploadedAt === 'string' &&
+    typeof value.expiresAt === 'string'
+  );
+}
+
+function parseUploadRecordingResponse(value: unknown): UploadRecordingResponse {
+  if (!isRecord(value) || !isClientRecording(value.recording)) {
+    throw invalidResponse('The recording upload response did not match the contract.');
+  }
+  return { recording: value.recording };
+}
+
+function parseGetRecordingStatusResponse(value: unknown): GetRecordingStatusResponse {
+  if (!isRecord(value) || !('recording' in value)) {
+    throw invalidResponse('The recording status response did not match the contract.');
+  }
+  if (value.recording === null) return { recording: null };
+  if (!isClientRecording(value.recording)) {
+    throw invalidResponse('The recording status response did not match the contract.');
+  }
+  return { recording: value.recording };
+}
+
+function normalizeMimeType(value: string | null): string | null {
+  if (!value) return null;
+  return value.split(';')[0]?.trim().toLowerCase() ?? null;
+}
+
+function defaultRecordingFilename(mimeType: AcceptedAudioMimeType): string {
+  switch (mimeType) {
+    case 'audio/webm':
+      return 'recording.webm';
+    case 'audio/mp4':
+      return 'recording.m4a';
+    case 'audio/mpeg':
+      return 'recording.mp3';
+    case 'audio/wav':
+      return 'recording.wav';
+  }
+}
+
 function errorEnvelopeFrom(value: unknown): {
   code: string | null;
   message: string | null;
@@ -185,9 +317,13 @@ async function readJson(response: Response): Promise<unknown> {
 
 function defaultHttpMessage(status: number): string {
   if (status === 401) return 'This consultation session is not valid anymore.';
+  if (status === 403) return 'Both patient and clinician consent must be captured before recording.';
   if (status === 404) return 'This consultation could not be found.';
   if (status === 409) return 'This consent can no longer be changed.';
   if (status === 410) return 'This consultation link has expired.';
+  if (status === 413) return 'The audio file is larger than the 25 MB limit.';
+  if (status === 415) return 'That audio format is not accepted.';
+  if (status === 422) return 'The recording request was missing or invalid.';
   if (status === 429) return 'Too many requests. Please try again shortly.';
   return 'The server could not complete the request. Please try again.';
 }
@@ -206,7 +342,7 @@ function toHttpError(status: number, body: unknown): ApiError {
   });
 }
 
-export class MedClarityApiClient implements MedClarityApi {
+export class MedClarityApiClient implements MedClarityApi, RecordingApi {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly createCorrelationId: () => string;
@@ -234,14 +370,13 @@ export class MedClarityApiClient implements MedClarityApi {
     return headers;
   }
 
-  private async send(
+  private async fetchResponse(
     path: string,
     init: RequestInit,
     signal?: AbortSignal,
-  ): Promise<{ status: number; ok: boolean; body: unknown }> {
-    let response: Response;
+  ): Promise<Response> {
     try {
-      response = await this.fetchImpl(`${this.baseUrl}${path}`, {
+      return await this.fetchImpl(`${this.baseUrl}${path}`, {
         ...init,
         signal,
       });
@@ -255,6 +390,14 @@ export class MedClarityApiClient implements MedClarityApi {
         retryable: true,
       });
     }
+  }
+
+  private async send(
+    path: string,
+    init: RequestInit,
+    signal?: AbortSignal,
+  ): Promise<{ status: number; ok: boolean; body: unknown }> {
+    const response = await this.fetchResponse(path, init, signal);
     const body = await readJson(response);
     return { status: response.status, ok: response.ok, body };
   }
@@ -349,6 +492,97 @@ export class MedClarityApiClient implements MedClarityApi {
     );
     if (!result.ok) throw toHttpError(result.status, result.body);
     return parseConsentRecord(result.body);
+  }
+
+  async uploadRecording(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: UploadRecordingInput,
+    options: RequestOptions = {},
+  ): Promise<UploadRecordingResponse> {
+    const form = new FormData();
+    form.append(
+      'file',
+      input.file,
+      input.filename ?? defaultRecordingFilename(input.mimeType),
+    );
+    form.append('durationSeconds', String(input.durationSeconds));
+    form.append('mimeType', input.mimeType);
+
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/recording`,
+      {
+        method: 'POST',
+        headers: this.consultationHeaders(auth),
+        body: form,
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseUploadRecordingResponse(result.body);
+  }
+
+  async getRecordingStatus(
+    consultationId: string,
+    options: GetRecordingStatusOptions,
+  ): Promise<GetRecordingStatusResponse> {
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/recording/status`,
+      {
+        method: 'GET',
+        headers: this.consultationHeaders(options.auth),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseGetRecordingStatusResponse(result.body);
+  }
+
+  async getRecordingAudio(
+    consultationId: string,
+    options: GetRecordingAudioOptions,
+  ): Promise<RecordingAudio> {
+    const headers: Record<string, string> = this.consultationHeaders(options.auth);
+    if (options.range) headers.Range = options.range;
+
+    const response = await this.fetchResponse(
+      `/consultations/${encodeURIComponent(consultationId)}/recording/audio`,
+      {
+        method: 'GET',
+        headers,
+      },
+      options.signal,
+    );
+    if (!response.ok) {
+      const body = await readJson(response);
+      const error = toHttpError(response.status, body);
+      if (response.status === 410) {
+        throw new ApiError({
+          kind: error.kind,
+          status: error.status,
+          code: error.code,
+          correlationId: error.correlationId,
+          retryable: error.retryable,
+          message: RECORDING_AUDIO_EXPIRED_MESSAGE,
+        });
+      }
+      throw error;
+    }
+    if (response.status !== 200 && response.status !== 206) {
+      throw invalidResponse('The recording audio response did not match the contract.');
+    }
+    const mimeType = normalizeMimeType(response.headers.get('content-type'));
+    if (!isAcceptedAudioMimeType(mimeType)) {
+      throw invalidResponse('The recording audio response did not match the contract.');
+    }
+    const blob = await response.blob();
+    return {
+      status: response.status,
+      blob,
+      mimeType,
+      acceptRanges: response.headers.get('accept-ranges'),
+      contentRange: response.headers.get('content-range'),
+    };
   }
 }
 

@@ -3,7 +3,7 @@
  *
  * Entity shapes mirror `.contracts/schemas/*.json` and are never extended locally; every
  * transport-only envelope is kept explicit next to the contract it comes from.
- * Anchors: C-004, C-008, C-009, C-010, C-011, FEAT-001, NFR-015, NFR-021.
+ * Anchors: C-004, C-008-C-014, FEAT-001, FEAT-002, NFR-015, NFR-020, NFR-021.
  */
 
 export type ConsultationStatus =
@@ -71,8 +71,55 @@ export interface ErrorEnvelope {
   };
 }
 
-/** Credentials accepted by consultation-scoped consent routes (C-008-C-011). */
+/** Credentials accepted by consultation-scoped routes (C-008-C-014). */
 export interface ConsultationAuth {
   accessToken: string;
   sessionKey?: string;
+}
+
+/** Audio MIME types accepted by C-012, C-013, and C-014 (NFR-020). */
+export type AcceptedAudioMimeType = 'audio/webm' | 'audio/mp4' | 'audio/mpeg' | 'audio/wav';
+
+/** `Recording.status` from `.contracts/schemas/Recording.json`. */
+export type RecordingStatus = 'uploaded' | 'accepted' | 'rejected' | 'transcribed' | 'deleted';
+
+/** `Recording.rejectionReason` from `.contracts/schemas/Recording.json`. */
+export type RecordingRejectionReason =
+  | 'microphone_denied'
+  | 'no_speech'
+  | 'too_long'
+  | 'unsupported_format'
+  | 'upload_failed';
+
+/**
+ * Client-visible `Recording` fields returned by C-012 and C-013. `objectKey` is deliberately
+ * absent because the contract keeps it server-side.
+ */
+export interface ClientRecording {
+  id: string;
+  status: RecordingStatus;
+  durationSeconds: number;
+  mimeType: AcceptedAudioMimeType;
+  sizeBytes: number;
+  rejectionReason: RecordingRejectionReason | null;
+  uploadedAt: string;
+  expiresAt: string;
+}
+
+/** C-012 request input; `file` is sent as the multipart `file` part. */
+export interface UploadRecordingInput {
+  file: Blob;
+  filename?: string;
+  durationSeconds: number;
+  mimeType: AcceptedAudioMimeType;
+}
+
+/** C-012 response envelope. */
+export interface UploadRecordingResponse {
+  recording: ClientRecording;
+}
+
+/** C-013 response envelope; `recording` is null before upload. */
+export interface GetRecordingStatusResponse {
+  recording: ClientRecording | null;
 }
