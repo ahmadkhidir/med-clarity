@@ -114,3 +114,20 @@ def test_pinned_language_model_and_extraction_settings_load_and_mask_secrets(
     assert settings.language_model_api_key.get_secret_value() == "llm-secret-value"
     dumped = repr(settings) + settings.model_dump_json()
     assert "llm-secret-value" not in dumped
+
+
+def test_explanation_queue_settings_load_with_defaults_and_env_overrides(
+    monkeypatch,
+) -> None:
+    defaults = Settings(_env_file=None)
+    assert defaults.explanation_max_attempts == 3
+    assert defaults.explanation_backoff_base_seconds == 5.0
+    assert defaults.explanation_worker_poll_seconds == 2.0
+
+    monkeypatch.setenv("EXPLANATION_MAX_ATTEMPTS", "5")
+    monkeypatch.setenv("EXPLANATION_BACKOFF_BASE_SECONDS", "1.25")
+    monkeypatch.setenv("EXPLANATION_WORKER_POLL_SECONDS", "0.5")
+    settings = Settings(_env_file=None)
+    assert settings.explanation_max_attempts == 5
+    assert settings.explanation_backoff_base_seconds == 1.25
+    assert settings.explanation_worker_poll_seconds == 0.5

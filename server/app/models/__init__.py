@@ -5,7 +5,12 @@ from __future__ import annotations
 from app.models.audit import AuditEvent
 from app.models.consultation import AccessLink, ConsentRecord, Consultation
 from app.models.conversation import Message, MessageCitation
-from app.models.explanation import Explanation, ExplanationCitation, ExplanationStatement
+from app.models.explanation import (
+    Explanation,
+    ExplanationCitation,
+    ExplanationJob,
+    ExplanationStatement,
+)
 from app.models.extraction import ExtractionJob, VisitExtractionJob
 from app.models.medicine import MedicineCheck, MedicineReference
 from app.models.preference import Preference
@@ -20,6 +25,7 @@ __all__ = [
     "Consultation",
     "Explanation",
     "ExplanationCitation",
+    "ExplanationJob",
     "ExplanationStatement",
     "ExtractionJob",
     "MedicineCheck",

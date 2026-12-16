@@ -4,11 +4,19 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, Float, ForeignKey, Integer, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import (
+    CheckConstraint,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, synonym
 
 from app.db.base import Base, new_id
 from app.db.types import UtcDateTime, utcnow
+from app.models.transcription import TranscriptionJob
 
 _SECTION_VALUES = "'condition','tests','medicines','follow_up','warning_signs'"
 _LANGUAGE_VALUES = "'en-NG','pcm','ha','yo','ig'"
@@ -22,6 +30,9 @@ class Explanation(Base):
     __table_args__ = (
         CheckConstraint(f"language IN ({_LANGUAGE_VALUES})", name="language_valid"),
         CheckConstraint("status IN ('pending','ready','failed')", name="status_valid"),
+        UniqueConstraint(
+            "consultationId", "language", name="uq_explanations_consultation_language"
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True, default=new_id)
@@ -138,3 +149,27 @@ class ExplanationCitation(Base):
     quote_start_seconds: Mapped[float | None] = mapped_column(
         "quoteStartSeconds", Float, nullable=True
     )
+
+
+# Explanation jobs share the internal operational job table under the `explanation:`
+# idempotency-key namespace and store null recording references (FEAT-005).
+TranscriptionJob.__table__.c.recordingId.nullable = True  # type: ignore[attr-defined]
+
+
+class ExplanationJob(Base):
+    """One idempotent explanation work item per consultation and language."""
+
+    __table__ = TranscriptionJob.__table__
+
+    id: Mapped[str]
+    consultation_id: Mapped[str] = synonym("consultationId")
+    recording_id: Mapped[str | None] = synonym("recordingId")
+    idempotency_key: Mapped[str] = synonym("idempotencyKey")
+    status: Mapped[str]
+    attempts: Mapped[int]
+    next_attempt_at: Mapped[datetime] = synonym("nextAttemptAt")
+    lease_expires_at: Mapped[datetime | None] = synonym("leaseExpiresAt")
+    last_error_code: Mapped[str | None] = synonym("lastErrorCode")
+    outcome: Mapped[str | None]
+    created_at: Mapped[datetime] = synonym("createdAt")
+    updated_at: Mapped[datetime] = synonym("updatedAt")
