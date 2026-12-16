@@ -16,7 +16,6 @@ import {
   CHAT_AUDIO_STATUS_LABEL,
   CHAT_RETRY_LABEL,
   CHAT_TRANSCRIPT_EMPTY_LINE,
-  CHAT_TRANSCRIPT_HEADING,
   CHAT_TRANSCRIPT_PLAY_HINT,
   CHAT_TRANSCRIPT_TIMEOUT_NOTE,
   CHAT_UNCLEAR_BADGE,
@@ -52,6 +51,7 @@ const SECONDARY_BUTTON_CLASS =
 export interface TranscriptViewProps {
   segments: TranscriptSegment[];
   audio: TranscriptAudioController;
+  hidden?: boolean;
 }
 
 function playbackStatusText(
@@ -69,6 +69,7 @@ function playbackStatusText(
     case 'ended':
       return `${CHAT_AUDIO_ENDED} ${start}–${formatTranscriptTimestamp(segment.endSeconds)}`;
     case 'blocked':
+    case 'ready':
       return `${CHAT_AUDIO_BLOCKED} ${start}`;
     case 'error':
       return CHAT_AUDIO_ERROR;
@@ -77,7 +78,7 @@ function playbackStatusText(
   }
 }
 
-export function TranscriptView({ segments, audio }: TranscriptViewProps) {
+export function TranscriptView({ segments, audio, hidden = false }: TranscriptViewProps) {
   const { state, playSegment, pause, resume, replay } = audio;
   const selectedSegment =
     state.lineId !== null
@@ -90,27 +91,12 @@ export function TranscriptView({ segments, audio }: TranscriptViewProps) {
       id="panel-transcript"
       role="tabpanel"
       aria-labelledby="tab-transcript"
-      className="flex flex-col gap-space-3"
+      hidden={hidden}
+      className={`flex-col gap-space-3 ${hidden ? 'hidden' : 'flex'}`}
       data-audio-status={state.status}
     >
       <div className="flex flex-col gap-space-2">
         <div className="flex flex-wrap items-center justify-between gap-space-2">
-          <div
-            role="tablist"
-            aria-label="Consultation views"
-            className="inline-flex gap-space-1 rounded-md bg-surface-secondary p-space-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              id="tab-transcript"
-              aria-selected="true"
-              aria-controls="panel-transcript"
-              className="min-h-touch-target rounded-sm bg-surface px-space-3 py-space-1 font-body text-label text-primary-900 shadow-1"
-            >
-              {CHAT_TRANSCRIPT_HEADING}
-            </button>
-          </div>
           <p className="font-body text-caption text-text-secondary" aria-live="polite">
             {audioExpired ? CHAT_AUDIO_PLAY_HINT : CHAT_TRANSCRIPT_PLAY_HINT}
           </p>
@@ -169,7 +155,7 @@ export function TranscriptView({ segments, audio }: TranscriptViewProps) {
                   <span>{state.status === 'playing' ? 'Pause' : 'Play'}</span>
                 </button>
               )}
-              {state.status === 'blocked' && (
+              {(state.status === 'blocked' || state.status === 'ready') && (
                 <button
                   type="button"
                   onClick={() => void resume()}

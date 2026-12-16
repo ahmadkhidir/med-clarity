@@ -31,3 +31,29 @@
   width: calc(var(--mc-space-8) + var(--mc-space-8));
   height: calc(var(--mc-space-8) + var(--mc-space-8));
 }
+
+.evidencePanelEnter {
+  animation: evidencePanelEnter var(--mc-motion-surface-enter-duration)
+    var(--mc-motion-surface-enter-easing);
+}
+
+@keyframes evidencePanelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--mc-space-4));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .evidencePanelEnter {
+    animation: none;
+  }
+}
+
+:global([data-reduce-motion="true"]) .evidencePanelEnter {
+  animation: none;
+}

@@ -3,7 +3,8 @@
  *
  * Entity shapes mirror `.contracts/schemas/*.json` and are never extended locally; every
  * transport-only envelope is kept explicit next to the contract it comes from.
- * Anchors: C-004, C-008-C-014, FEAT-001, FEAT-002, NFR-015, NFR-020, NFR-021.
+ * Anchors: C-004, C-008-C-017, C-028, FEAT-001, FEAT-002, FEAT-003, FEAT-004, NFR-015,
+ * NFR-020, NFR-021.
  */
 
 export type ConsultationStatus =
@@ -149,5 +150,64 @@ export interface GetTranscriptResponse {
   segments: TranscriptSegment[];
 }
 
-/** Credentials accepted by consultation-scoped routes (C-006, C-008-C-016). */
+/** `VisitSummary.status` from `.contracts/schemas/VisitSummary.json` (C-017, FEAT-004). */
+export type VisitSummaryStatus = 'pending' | 'ready' | 'failed';
+
+/** `SummaryItem.section` from `.contracts/schemas/SummaryItem.json` (FEAT-004). */
+export type SummarySection =
+  | 'condition'
+  | 'tests'
+  | 'medicines'
+  | 'follow_up'
+  | 'warning_signs';
+
+/** `SummaryItem.flags` values driving patient-visible labels and notes (FEAT-004). */
+export type SummaryFlag =
+  | 'unconfirmed_dose'
+  | 'corrected_instruction'
+  | 'result_not_in_visit'
+  | 'similar_medicine_name'
+  | 'unverified_medicine';
+
+/** `VisitSummary` entity (C-017). Sensitive health data. */
+export interface VisitSummary {
+  id: string;
+  consultationId: string;
+  status: VisitSummaryStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** `SummaryItem` entity (C-017). Sensitive health data. */
+export interface SummaryItem {
+  id: string;
+  summaryId: string;
+  section: SummarySection;
+  text: string;
+  position: number;
+  flags: SummaryFlag[];
+  genericName: string | null;
+  createdAt: string;
+}
+
+/** `SummarySource` entity (C-017); transcript segment quote only. */
+export interface SummarySource {
+  id: string;
+  summaryItemId: string;
+  segmentId: string;
+  quote: string;
+}
+
+/** C-017 response item: the SummaryItem fields with its SummarySource records. */
+export interface VisitSummaryItem extends SummaryItem {
+  sources: SummarySource[];
+}
+
+/** C-017 response envelope; `items` is ordered by section then position. */
+export interface GetVisitSummaryResponse {
+  summary: VisitSummary;
+  items: VisitSummaryItem[];
+}
+
+/** Credentials accepted by consultation-scoped routes (C-006, C-008-C-017, C-028). */
 export type ConsultationScopedAuth = ConsultationAuth;

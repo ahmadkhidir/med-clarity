@@ -10,19 +10,25 @@ import type {
   GetConsentResponse,
   GetRecordingStatusResponse,
   GetTranscriptResponse,
+  GetVisitSummaryResponse,
   StartConsultationResponse,
+  SummaryFlag,
+  SummarySection,
+  SummarySource,
   TranscriptSegment,
   TranscriptSpeaker,
   UploadRecordingInput,
   UploadRecordingResponse,
+  VisitSummary,
+  VisitSummaryItem,
 } from './types';
 
 /**
- * Typed HTTP client for the frozen MedClarity contracts used by the consent, recording, and
- * transcript flows.
+ * Typed HTTP client for the frozen MedClarity contracts used by the consent, recording,
+ * transcript, and visit summary flows.
  *
- * Anchors: C-004, C-006, C-008-C-016, FEAT-001, FEAT-002, FEAT-003, NFR-015, NFR-020, NFR-021,
- * NFR-035.
+ * Anchors: C-004, C-006, C-008-C-017, C-028, FEAT-001, FEAT-002, FEAT-003, FEAT-004, NFR-015,
+ * NFR-020, NFR-021, NFR-035.
  */
 
 export const DEFAULT_API_BASE_URL = 'http://localhost:8000';
@@ -57,6 +63,23 @@ const CONSULTATION_STATUSES = [
   'deleted',
 ] as const;
 const TRANSCRIPT_SPEAKERS = ['clinician', 'patient', 'unclear'] as const;
+const VISIT_SUMMARY_STATUSES = ['pending', 'ready', 'failed'] as const;
+const SUMMARY_SECTIONS = [
+  'condition',
+  'tests',
+  'medicines',
+  'follow_up',
+  'warning_signs',
+] as const;
+const SUMMARY_FLAGS = [
+  'unconfirmed_dose',
+  'corrected_instruction',
+  'result_not_in_visit',
+  'similar_medicine_name',
+  'unverified_medicine',
+] as const;
+const MAX_SUMMARY_TEXT_LENGTH = 2000;
+const MAX_SUMMARY_GENERIC_NAME_LENGTH = 200;
 const MAX_TRANSCRIPT_SECONDS = 600;
 const MAX_TRANSCRIPT_TEXT_LENGTH = 4000;
 const MAX_RECORDING_DURATION_SECONDS = 600;
@@ -108,6 +131,10 @@ export interface GetRecordingStatusOptions extends RequestOptions {
 }
 
 export interface GetTranscriptOptions extends RequestOptions {
+  auth: ConsultationAuth;
+}
+
+export interface GetVisitSummaryOptions extends RequestOptions {
   auth: ConsultationAuth;
 }
 
@@ -180,6 +207,19 @@ export interface MedClarityApi {
     options: GetTranscriptOptions,
   ): Promise<GetTranscriptResponse>;
   retryTranscription(
+    consultationId: string,
+    auth: ConsultationAuth,
+    options?: RequestOptions,
+  ): Promise<Consultation>;
+}
+
+/** Visit summary routes from C-017 and C-028 (FEAT-004). */
+export interface SummaryApi {
+  getVisitSummary(
+    consultationId: string,
+    options: GetVisitSummaryOptions,
+  ): Promise<GetVisitSummaryResponse>;
+  retrySummary(
     consultationId: string,
     auth: ConsultationAuth,
     options?: RequestOptions,
@@ -321,6 +361,91 @@ function parseGetConsentResponse(value: unknown): GetConsentResponse {
   return { consent: parseConsentRecord(value.consent) };
 }
 
+function isVisitSummaryStatus(value: unknown): value is VisitSummary['status'] {
+  return (
+    typeof value === 'string' &&
+    (VISIT_SUMMARY_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+function isSummarySection(value: unknown): value is SummarySection {
+  return (
+    typeof value === 'string' &&
+    (SUMMARY_SECTIONS as readonly string[]).includes(value)
+  );
+}
+
+function isSummaryFlag(value: unknown): value is SummaryFlag {
+  return (
+    typeof value === 'string' &&
+    (SUMMARY_FLAGS as readonly string[]).includes(value)
+  );
+}
+
+function isVisitSummary(value: unknown): value is VisitSummary {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.consultationId === 'string' &&
+    isVisitSummaryStatus(value.status) &&
+    typeof value.createdAt === 'string' &&
+    typeof value.updatedAt === 'string'
+  );
+}
+
+function isSummarySource(value: unknown): value is SummarySource {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.summaryItemId === 'string' &&
+    typeof value.segmentId === 'string' &&
+    typeof value.quote === 'string' &&
+    value.quote.length <= MAX_SUMMARY_TEXT_LENGTH
+  );
+}
+
+function isVisitSummaryItem(value: unknown): value is VisitSummaryItem {
+  if (!isRecord(value)) return false;
+  if (typeof value.id !== 'string' || value.id.length === 0) return false;
+  if (typeof value.summaryId !== 'string') return false;
+  if (!isSummarySection(value.section)) return false;
+  if (typeof value.text !== 'string' || value.text.length > MAX_SUMMARY_TEXT_LENGTH) return false;
+  if (
+    typeof value.position !== 'number' ||
+    !Number.isInteger(value.position) ||
+    value.position < 0
+  ) {
+    return false;
+  }
+  if (!Array.isArray(value.flags) || !value.flags.every(isSummaryFlag)) return false;
+  if (new Set(value.flags).size !== value.flags.length) return false;
+  if (
+    value.genericName !== null &&
+    (typeof value.genericName !== 'string' ||
+      value.genericName.length > MAX_SUMMARY_GENERIC_NAME_LENGTH)
+  ) {
+    return false;
+  }
+  if (typeof value.createdAt !== 'string') return false;
+  if (!Array.isArray(value.sources) || !value.sources.every(isSummarySource)) return false;
+  return true;
+}
+
+function parseGetVisitSummaryResponse(value: unknown): GetVisitSummaryResponse {
+  if (
+    !isRecord(value) ||
+    !isVisitSummary(value.summary) ||
+    !Array.isArray(value.items) ||
+    !value.items.every(isVisitSummaryItem)
+  ) {
+    throw invalidResponse('The visit summary response did not match the contract.');
+  }
+  return {
+    summary: value.summary,
+    items: value.items,
+  };
+}
+
 function isAcceptedAudioMimeType(value: unknown): value is AcceptedAudioMimeType {
   return (
     typeof value === 'string' &&
@@ -442,7 +567,7 @@ function toHttpError(status: number, body: unknown): ApiError {
   });
 }
 
-export class MedClarityApiClient implements MedClarityApi, RecordingApi {
+export class MedClarityApiClient implements MedClarityApi, RecordingApi, SummaryApi {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly createCorrelationId: () => string;
@@ -560,6 +685,39 @@ export class MedClarityApiClient implements MedClarityApi, RecordingApi {
   ): Promise<Consultation> {
     const result = await this.send(
       `/consultations/${encodeURIComponent(consultationId)}/transcription/retry`,
+      {
+        method: 'POST',
+        headers: this.consultationHeaders(auth),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseConsultation(result.body);
+  }
+
+  async getVisitSummary(
+    consultationId: string,
+    options: GetVisitSummaryOptions,
+  ): Promise<GetVisitSummaryResponse> {
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/summary`,
+      {
+        method: 'GET',
+        headers: this.consultationHeaders(options.auth),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseGetVisitSummaryResponse(result.body);
+  }
+
+  async retrySummary(
+    consultationId: string,
+    auth: ConsultationAuth,
+    options: RequestOptions = {},
+  ): Promise<Consultation> {
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/summary/retry`,
       {
         method: 'POST',
         headers: this.consultationHeaders(auth),
