@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, Integer, String
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, new_id
@@ -46,6 +46,10 @@ class SummaryItem(Base):
         CheckConstraint(f"section IN ({_SECTION_VALUES})", name="section_valid"),
         CheckConstraint("position >= 0", name="position_non_negative"),
         CheckConstraint("text IS NULL OR length(text) <= 2000", name="text_max_length"),
+        CheckConstraint(
+            '"genericName" IS NULL OR length("genericName") <= 200',
+            name="generic_name_max_length",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True, default=new_id)
@@ -58,6 +62,8 @@ class SummaryItem(Base):
     section: Mapped[str] = mapped_column(String(32), nullable=False)
     text: Mapped[str] = mapped_column(String(2000), nullable=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
+    flags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    generic_name: Mapped[str | None] = mapped_column("genericName", String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         "createdAt", UtcDateTime, nullable=False, default=utcnow
     )
