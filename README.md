@@ -8,6 +8,18 @@ MedClarity is a web chat agent for patients and caregivers in Nigeria. A patient
 
 The product explains the consultation. It does not diagnose, change a dose, recommend treatment, or replace the clinician or pharmacist.
 
+## Screens
+
+Design references from the MedClarity Stitch project (`projects/17458754848807280155`):
+
+| Welcome | Consent | Record |
+|---|---|---|
+| <img src=".github/readme/screens/welcome.png" alt="Welcome screen design" width="230"> | <img src=".github/readme/screens/consent.png" alt="Consent screen design" width="230"> | <img src=".github/readme/screens/record.png" alt="Record screen design" width="230"> |
+
+| Consultation Chat | History | Settings |
+|---|---|---|
+| <img src=".github/readme/screens/consultation-chat.png" alt="Consultation Chat screen design" width="230"> | <img src=".github/readme/screens/history.png" alt="History screen design" width="230"> | <img src=".github/readme/screens/settings.png" alt="Settings screen design" width="230"> |
+
 ## Specification
 
 The product specification is the source of truth for what to build: [`docs/MedClarity/`](docs/MedClarity/).
@@ -73,9 +85,22 @@ Agent rules live in [`AGENTS.md`](AGENTS.md); read the nearest file at or above 
 
 ## Status
 
-Phase 0 (Foundation & Tooling) is complete: workspace manifests, pinned toolchains, client and server
-foundations, design tokens, data and storage baseline, evaluation harness, CI, containers, and
-deployment manifests are in place. Product features are not implemented yet.
+Phases 0 through 3 are complete:
+
+- **Phase 0 (Foundation & Tooling):** workspace manifests, pinned toolchains, client and server
+  foundations, design tokens, data and storage baseline, evaluation harness, CI, containers, and
+  deployment manifests.
+- **Phase 1 (FEAT-001 — Capture dual consent):** consultation start and consent/access endpoints,
+  session and link plumbing, and the Consent screen.
+- **Phase 2 (FEAT-002 — Capture a consultation recording):** recording upload, status, and audio
+  streaming endpoints, browser capture/upload flow, and the Record screen.
+- **Phase 3 (FEAT-003 — Transcribe the consultation with speaker labels):** transcription queue and
+  C-015/C-016 endpoints, the Consultation Chat transcript view with line playback, clarity markers,
+  and transcription retry states.
+
+The remaining P0 features are planned next in priority order, beginning with **FEAT-004**
+(extract the clinician's instructions) — see [`docs/MedClarity/features.md`](docs/MedClarity/features.md)
+for the full inventory.
 
 ## License
 
