@@ -10,6 +10,7 @@ from app.models.medicine import MedicineCheck, MedicineReference
 from app.models.preference import Preference
 from app.models.recording import Recording, TranscriptSegment
 from app.models.summary import SummaryItem, SummarySource, VisitSummary
+from app.models.transcription import TranscriptionJob
 
 __all__ = [
     "AccessLink",
@@ -28,5 +29,6 @@ __all__ = [
     "SummaryItem",
     "SummarySource",
     "TranscriptSegment",
+    "TranscriptionJob",
     "VisitSummary",
 ]

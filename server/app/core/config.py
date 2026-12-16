@@ -9,7 +9,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -47,7 +47,15 @@ class Settings(BaseSettings):
 
     speech_recognition_provider: str | None = None
     speech_recognition_model_id: str | None = None
+    speech_recognition_model_version: str | None = None
     speech_recognition_api_key: SecretStr | None = None
+    speech_recognition_endpoint: str | None = None
+    speech_recognition_language: str = "en"
+    speech_recognition_temperature: float = Field(default=0.0, ge=0.0, le=1.0)
+    speech_recognition_timeout_seconds: float = Field(default=30.0, gt=0)
+    transcription_max_attempts: int = Field(default=3, ge=1, le=20)
+    transcription_backoff_base_seconds: float = Field(default=5.0, gt=0)
+    transcription_worker_poll_seconds: float = Field(default=2.0, gt=0)
     language_model_provider: str | None = None
     language_model_id: str | None = None
     language_model_api_key: SecretStr | None = None

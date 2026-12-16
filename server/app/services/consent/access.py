@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from sqlalchemy import select
@@ -47,12 +47,16 @@ def _utc(value: datetime) -> datetime:
 
 
 def _link_hash_for_session(
-    consultation: Consultation, session_key: str, settings: Settings
+    consultation: Consultation,
+    session_key: str,
+    settings: Settings,
+    *,
+    expires_at: datetime | None = None,
 ) -> str:
     derived_token = issue_access_token(
         consultation_id=consultation.id,
         created_at=consultation.created_at,
-        expires_at=consultation.retention_expires_at,
+        expires_at=expires_at or consultation.retention_expires_at,
         session_key=session_key,
         settings=settings,
     )
@@ -95,8 +99,6 @@ def _resolve_link(
         raise AccessError(410)
     if link.expires_at <= now or consultation.retention_expires_at <= now:
         raise AccessError(410)
-    if _utc(claims.expires_at) <= now:
-        raise AccessError(410)
     if consultation.status == "deleted":
         raise AccessError(410)
     return AccessContext(consultation=consultation, method="link", access_link=link)
@@ -119,16 +121,27 @@ def _resolve_session_key(
         raise AccessError(404)
     if consultation.retention_expires_at <= now:
         raise AccessError(410)
-    derived_hash = _link_hash_for_session(consultation, session_key, settings)
+    # C-012 revision restarts the 14-day retention from the most recent accepted recording.
+    # The original session-derived hash used the consultation creation window, so accept it
+    # alongside the current retention window without weakening the session-key binding.
+    candidate_hashes = {
+        _link_hash_for_session(consultation, session_key, settings),
+        _link_hash_for_session(
+            consultation,
+            session_key,
+            settings,
+            expires_at=consultation.created_at + timedelta(days=14),
+        ),
+    }
     link = session.scalar(
         select(AccessLink).where(
             AccessLink.consultation_id == consultation_id,
-            AccessLink.token_hash == derived_hash,
+            AccessLink.token_hash.in_(candidate_hashes),
         )
     )
     if link is None:
         raise AccessError(401)
-    if link.expires_at <= now:
+    if link.expires_at <= now or consultation.retention_expires_at <= now:
         raise AccessError(410)
     # A revoked/deleted consultation remains resolvable by its owning session key so mutation
     # handlers can return the contract's 409 conflict for repeated consent actions.
