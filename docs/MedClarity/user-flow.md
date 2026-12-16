@@ -4,7 +4,7 @@
 
 | # | Flow Name | Persona | Entry Point | Outcome | Related Features |
 |---|---|---|---|---|---|
-| 1 | Record a consultation and get the first explanation | Folake Adebayo | Welcome | A grounded explanation with audio and citations | FEAT-001, FEAT-002, FEAT-003, FEAT-004, FEAT-005, FEAT-007, FEAT-008 |
+| 1 | Record a consultation and get the first explanation | Folake Adebayo | Welcome | A grounded explanation with citations and evidence | FEAT-001, FEAT-002, FEAT-003, FEAT-004, FEAT-005, FEAT-007, FEAT-008 |
 | 2 | Ask a follow-up and receive a safe answer | Ngozi Nwosu | Consultation Chat | A cited answer or an escalation card | FEAT-005, FEAT-006, FEAT-008, FEAT-009 |
 | 3 | Confirm a medicine from a prescription photo | Hauwa Sani | Consultation Chat | Medicine fields confirmed, flagged, or marked unverified | FEAT-004, FEAT-005, FEAT-010 |
 | 4 | Resume a past consultation | Ngozi Nwosu | History | A past consultation reopened or deleted | FEAT-003, FEAT-005, FEAT-008, FEAT-011 |
@@ -15,7 +15,7 @@
 
 **Persona:** Folake Adebayo
 **Entry Point:** Welcome
-**Outcome:** A grounded explanation with audio and citations
+**Outcome:** A grounded explanation with citations and evidence
 
 ### Diagram
 
@@ -53,14 +53,17 @@ flowchart TD
     Extracted -- Yes, no clinician instructions --> NoInstructions[Inline: No clinician instructions notice]
     NoInstructions --> Outcome
     Extracted -- Yes --> Summary[Inline: Visit summary in Explanation view]
-    Summary --> ExplanationReady{Explanation ready?}
-    ExplanationReady -- Pending or failed --> SummaryKept[Inline: Visit summary remains with explanation retry]
-    SummaryKept --> Outcome
-    ExplanationReady -- Yes --> Explained[Inline: Explanation replaces summary with citations and audio]
-    Explained --> Next{Listen or change language?}
+    Summary --> ExplanationPending[Inline: Writing your explanation with summary kept]
+    ExplanationPending --> ExplanationReady{Explanation ready?}
+    ExplanationReady -- No, retries exhausted --> ExplanationFailed[Inline: Explanation unavailable with Retry explanation and summary kept]
+    ExplanationFailed --> RetryExplanation[Tap Retry explanation]
+    RetryExplanation --> ExplanationPending
+    ExplanationReady -- Yes --> Explained[Inline: Explanation replaces summary with citations and evidence]
+    Explained --> Next{Use FEAT-008 audio or FEAT-007 language?}
     Next -- Play audio --> Play[Inline: Audio plays]
     Next -- Change language --> LangSheet[Sheet: Language picker]
     LangSheet --> Translated[Inline: Explanation in new language]
+    Next -- Not in FEAT-005 --> Outcome
     Play --> Outcome([Screen: Consultation Chat])
     Translated --> Outcome
 ```
@@ -75,10 +78,10 @@ flowchart TD
 4. `Record` opens with the live recorder and the upload option. Folake taps record, and the screen shows the recording indicator and timer.
 5. At eight minutes she taps stop. The audio passes the speech check and uploads. `Consultation Chat` opens with the processing steps.
 6. `Consultation Chat` shows the steps Transcribing, Building the visit summary, and Writing the explanation in order as each becomes current, with the Processing motion asset.
-7. When extraction completes, the visit summary appears in the Explanation view in the fixed section order Condition, Tests, Medicines, Follow-up, Warning signs, with items ordered by position. Each item shows its text, flag-driven state label and note, source quote, and source timestamp. The audio player and follow-up composer are hidden while only the summary is shown, and the Transcript tab remains available.
-8. An Explanation replaces the summary once ready, with five sections: the condition as stated, tests, medicines, follow-up, and warning signs. Each statement has a quote and timestamp or a reference field.
-9. The audio control is visible. Folake taps play and hears the English explanation; she can pause or replay.
-10. Outcome: `Consultation Chat` shows the grounded explanation, citations, and audio.
+7. When extraction completes, the visit summary appears in the Explanation view in the fixed section order Condition, Tests, Medicines, Follow-up, Warning signs, with items ordered by position. Each item shows its text, flag-driven state label and note, source quote, and source timestamp. Explanation generation starts automatically in pending status, and "Writing your explanation" with "The visit summary stays below until it is ready." appears above the summary. The audio player, language picker, and follow-up composer stay hidden while only the summary and pending notice are shown, and the Transcript tab remains available.
+8. An Explanation replaces the summary once ready, with five sections: the condition as stated, tests, medicines, follow-up, and warning signs. Each statement has a quote and timestamp or a reference field, flag-derived caveats follow the statement text conventions in FEAT-005, and a section with no grounded statement uses the shared empty-section copy.
+9. Folake taps a transcript citation and the Evidence sheet or panel opens with the quote, timestamp, and play segment control while audio is retained; a reference citation shows the field quote labelled general medicine information with no audio or timestamp.
+10. Outcome: `Consultation Chat` shows the grounded explanation, citations, and evidence. Audio playback belongs to FEAT-008 and language switching to FEAT-007: when those features are present, the audio control reads the explanation and the language picker opens from the explanation.
 
 **Alternate path A: Consent is incomplete.** At step 3, if Folake does not confirm or the clinician declines, `Consent` shows "Consent required" or "Recording blocked", the recorder stays off, and the screen returns to `Welcome`.
 
@@ -92,11 +95,11 @@ flowchart TD
 
 **Alternate path F: Visit summary extraction fails.** At step 6, if extraction fails after bounded automatic retries, `Consultation Chat` shows "Visit summary unavailable" with Retry summary. No summary items, explanation, audio player, follow-up composer, or escalation card appear; the Transcript tab remains readable and audio plays while within 24 hours. Selecting Retry summary reuses the stored transcript without a new recording or consent while the signed link is valid, the consultation is not deleted or revoked, and the transcript is within 14-day retention; it returns the summary to pending and the consultation to processing. A repeated failure returns both to failed with the unavailable notice and Retry summary.
 
-**Alternate path G: Transcript has no clinician instructions.** At step 7, extraction is ready with zero items and `Consultation Chat` shows "No clinician instructions were found in this recording." in the Explanation view. The five sections are not fabricated; no audio player, follow-up composer, or escalation card appears; the Transcript tab remains available.
+**Alternate path G: Transcript has no clinician instructions.** At step 7, extraction is ready with zero items, no Explanation is created or retained, and reading the explanation reports not found (404). `Consultation Chat` shows "No clinician instructions were found in this recording." in the Explanation view. The five sections are not fabricated; no audio player, language picker, follow-up composer, or escalation card appears; the Transcript tab remains available.
 
-**Alternate path H: Change language instead of playing audio.** At step 9, if Folake opens the `Language picker`, chooses Yoruba, and applies it, the explanation reloads in Yoruba with the original quotes and their translations. The audio control states that Yoruba audio is unavailable and offers English audio. If translation fails, the explanation stays in English and a retry notice appears.
+**Alternate path H: Change language instead of playing audio.** At step 10, if FEAT-007 is present and Folake opens the `Language picker`, chooses Yoruba, and applies it, the explanation reloads in Yoruba with the original quotes and their translations. The audio control states that Yoruba audio is unavailable and offers English audio. If translation fails, the explanation stays in English and a retry notice appears.
 
-**Alternate path I: Explanation generation fails.** At step 8, if explanation generation is pending or fails, the visit summary remains in the Explanation view and the explanation shows a retry control when failed; no escalation card appears.
+**Alternate path I: Explanation is pending or fails.** At step 7 and step 8, the explanation is pending while generation runs and the visit summary remains visible with the pending notice. If explanation generation fails after bounded automatic retries, the notice changes to "Explanation unavailable" with "The visit summary stays below. Try again to see the explanation." and "Retry explanation" while the visit summary remains. No partial explanation text or escalation card appears. Selecting Retry explanation returns the explanation to pending and the Consultation to processing while the signed link, consultation, and transcript are retained; a repeated failure returns to the failed notice.
 
 ### States & Overlays Referenced
 
@@ -105,7 +108,7 @@ flowchart TD
 | Welcome | First visit, returning visit |
 | Consent | Awaiting patient, awaiting clinician, approved, declined |
 | Record | Ready, recording, paused, upload, microphone denied, no audible speech, over ten minutes, offline |
-| Consultation Chat | Processing (Transcribing, Building the visit summary, Writing the explanation), no usable speech, visit summary, extraction pending, extraction failed, no clinician instructions, explanation, transcript unavailable, expired link, offline, audio error |
+| Consultation Chat | Processing (Transcribing, Building the visit summary, Writing the explanation), no usable speech, visit summary, extraction pending, extraction failed, no clinician instructions, explanation pending, explanation failed with Retry explanation, explanation, transcript unavailable, expired link, offline, audio error |
 | Language picker | Open, language selected, audio unavailable, translation failed |
 
 ## Flow 2: Ask a follow-up and receive a safe answer
