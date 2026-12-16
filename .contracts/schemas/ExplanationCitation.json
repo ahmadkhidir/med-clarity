@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/explanation-citation.schema.json",
   "title": "ExplanationCitation",
-  "description": "Sensitive health data: the transcript segment or reference field that supports one explanation statement. Exactly one of segmentId and medicineReferenceId is set; referenceField is set only with medicineReferenceId.",
+  "description": "Sensitive health data: the transcript segment or reference field that supports one explanation statement. Exactly one of segmentId and medicineReferenceId is set; referenceField is set only with medicineReferenceId. A transcript citation quotes a stored segment's text verbatim at its start offset; a reference citation quotes one field of a matched MedicineReference and carries no timestamp.",
   "type": "object",
   "properties": {
     "id": {
@@ -18,14 +18,14 @@
         "string",
         "null"
       ],
-      "description": "Reference to the TranscriptSegment quoted, or null when the source is a reference field."
+      "description": "Reference to the TranscriptSegment quoted, or null when the source is a reference field. An unclear segment may be cited only for an intentionally ambiguous or unconfirmed statement."
     },
     "medicineReferenceId": {
       "type": [
         "string",
         "null"
       ],
-      "description": "Reference to the MedicineReference used, or null when the source is a transcript segment."
+      "description": "Reference to the MedicineReference used, or null when the source is a transcript segment. Only a MedicineReference uniquely matched to a medicine item in the visit summary may be cited."
     },
     "referenceField": {
       "type": [
@@ -38,11 +38,11 @@
         "dose",
         null
       ],
-      "description": "Field of the MedicineReference used, or null for a transcript citation."
+      "description": "Field of the MedicineReference used, or null for a transcript citation. warnings quotes one warning entry verbatim; dose is general medicine information and never fills a missing or unclear prescribed dose."
     },
     "quote": {
       "type": "string",
-      "description": "Sensitive health data: quoted transcript text or reference field text.",
+      "description": "Sensitive health data: quoted transcript text or reference field text. For a transcript citation it equals the cited segment's stored text verbatim; for a reference citation it equals the cited field text verbatim.",
       "maxLength": 2000
     },
     "quoteTranslation": {
@@ -80,7 +80,7 @@
       ],
       "minimum": 0,
       "maximum": 600,
-      "description": "Sensitive health data: start offset of the quoted segment in seconds, or null for a reference field."
+      "description": "Sensitive health data: start offset of the quoted segment in seconds, equal to the cited TranscriptSegment startSeconds for a transcript citation, or null for a reference field."
     }
   },
   "required": [

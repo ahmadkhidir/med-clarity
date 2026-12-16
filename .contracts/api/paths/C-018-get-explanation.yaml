@@ -1,18 +1,37 @@
 get:
   x-contract-id: C-018
-  x-contract-status: frozen
+  x-contract-status: frozen-revision-1
   x-contract-entities: [Explanation, ExplanationStatement, ExplanationCitation]
   operationId: getExplanation
   summary: Read a grounded explanation with statements and citations.
   description: |
-    Returns the `Explanation` for the requested language, including its `status` (`pending`,
-    `ready`, or `failed`), with its `ExplanationStatement` records in section order (condition,
-    tests, medicines, follow_up, warning_signs) and position ascending, each carrying its
-    `ExplanationCitation` records. Every statement carries at least one citation; unsupported
-    statements are omitted and an uncovered section is returned with no statements (FEAT-005).
-    The initial explanation version is stored in `en-NG`; other language versions are created on
-    request and preserve citation identifiers and doses. When `language` is omitted, the initial
-    `en-NG` version is returned.
+    Returns the ready `Explanation` for the requested language, with its
+    `ExplanationStatement` records in section order (condition, tests, medicines, follow_up,
+    warning_signs) and position ascending, each carrying its `ExplanationCitation` records
+    (FEAT-005). The initial en-NG Explanation is created pending automatically when a ready
+    VisitSummary has at least one item; other language versions are created on request and
+    preserve citation identifiers and doses. When `language` is omitted, the initial `en-NG`
+    version is returned.
+
+    Only a ready explanation is returned here. While its status is pending or failed, the
+    request returns `409` with no statements or partial explanation text; a failed version keeps
+    no statements and can be retried with C-020. The visit summary remains readable through
+    C-017 while the explanation is pending or failed. When the visit summary is ready with zero
+    items (no clinician instructions), no Explanation is created or retained and this request
+    returns `404`.
+
+    Every returned statement carries at least one citation; unsupported statements are omitted
+    and a section with no grounded statement is returned with no statements so the client shows
+    the shared empty-section copy. A transcript citation references an existing same-consultation
+    TranscriptSegment whose quote equals the stored segment text verbatim, with
+    `quoteStartSeconds` equal to the segment's `startSeconds`; an unclear segment is cited only
+    for an intentionally ambiguous or unconfirmed statement. A medicine-reference citation
+    references a MedicineReference uniquely matched to a visit-summary medicine item, uses
+    `referenceField` `uses`, `warnings`, or `dose`, quotes the field text verbatim (one
+    warning entry for `warnings`), and carries null `segmentId` and `quoteStartSeconds` so
+    the client shows no timestamp or audio. Statement text carries any flag-derived caveat,
+    ambiguity wording, or incomplete-ending warning; ExplanationStatement adds no flags or
+    enums.
   tags: [explanation]
   security:
     - signedLink: []
@@ -28,7 +47,7 @@ get:
         $ref: '../../schemas/Explanation.json#/properties/language'
   responses:
     '200':
-      description: Explanation with statements and citations.
+      description: Ready explanation with statements and citations.
       content:
         application/json:
           schema:
@@ -40,7 +59,7 @@ get:
                 $ref: '../../schemas/Explanation.json'
               statements:
                 type: array
-                description: Statements ordered by section (condition, tests, medicines, follow_up, warning_signs) then position ascending.
+                description: Statements ordered by section (condition, tests, medicines, follow_up, warning_signs) then position ascending. Every statement has at least one citation.
                 items:
                   type: object
                   additionalProperties: false
@@ -61,19 +80,19 @@ get:
                     citations:
                       type: array
                       minItems: 1
-                      description: Transcript or medicine-reference citations supporting this statement.
+                      description: Transcript or medicine-reference citations supporting this statement. Transcript citations carry a segment quote and timestamp; medicine-reference citations carry a reference field quote with null segmentId and quoteStartSeconds.
                       items:
                         $ref: '../../schemas/ExplanationCitation.json'
     '401':
       $ref: '../openapi.yaml#/components/responses/Unauthorized'
     '404':
-      description: Consultation not found, or no explanation exists yet in the requested language.
+      description: Consultation not found, no explanation exists yet in the requested language, or no Explanation exists because the visit summary is ready with zero items (no clinician instructions).
       content:
         application/json:
           schema:
             $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     '409':
-      description: Explanation status is pending or failed; a failed generation can be retried with C-020 and the response carries a retryable hint.
+      description: Explanation status is pending or failed; no statements or partial explanation text are returned. A pending explanation is still generating and has no patient retry; a failed generation carries a retryable hint and can be retried with C-020 while the visit summary is ready with at least one item and the consultation and transcript are retained. The visit summary remains readable through C-017.
       content:
         application/json:
           schema:

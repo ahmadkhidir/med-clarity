@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/explanation-statement.schema.json",
   "title": "ExplanationStatement",
-  "description": "Sensitive health data: one plain-language statement in an explanation.",
+  "description": "Sensitive health data: one plain-language statement in an explanation. Statement text carries any flag-derived caveat, ambiguity wording, or incomplete-ending warning; citations carry the supporting sources.",
   "type": "object",
   "properties": {
     "id": {
@@ -26,7 +26,7 @@
     },
     "text": {
       "type": "string",
-      "description": "Sensitive health data: plain-language statement.",
+      "description": "Sensitive health data: plain-language statement, including any fixed caveat, ambiguity, or incomplete-ending wording required by the summary flags it derives from.",
       "maxLength": 4000
     },
     "position": {
