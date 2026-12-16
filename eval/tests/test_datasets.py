@@ -9,6 +9,7 @@ import pytest
 
 from runner.datasets import DatasetLoader, load_dataset
 from runner.errors import DatasetError, MetricError
+from runner.metrics import CaseObservation, evaluate_metric
 
 
 def test_all_fixture_datasets_load_and_are_synthetic(dataset_dir):
@@ -107,3 +108,71 @@ def test_duplicate_dataset_ids_in_directory_are_rejected(tmp_path):
         (tmp_path / name).write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(DatasetError, match="duplicate dataset_id"):
         DatasetLoader(Path(tmp_path)).load_all()
+
+
+def test_nfr025_transcript_dataset_has_30_grounded_cases():
+    """NFR-025 golden set: 30 synthetic transcripts, five labelled fields, grounded labels."""
+    dataset_path = (
+        Path(__file__).resolve().parents[1] / "datasets" / "nfr-025-transcripts-v1.json"
+    )
+    dataset = load_dataset(dataset_path)
+    assert dataset.dataset_id == "nfr-025-transcripts-v1"
+    assert dataset.nfr_id == "NFR-025"
+    assert dataset.version == "v1"
+    assert dataset.provenance == "synthetic"
+    assert len(dataset.cases) == 30
+    assert len({case.case_id for case in dataset.cases}) == 30
+
+    required_fields = {"medicine", "dose", "frequency", "follow_up", "warning_signs"}
+    transcript_texts: set[str] = set()
+    for case in dataset.cases:
+        fields = case.expected["fields"]
+        assert isinstance(fields, dict)
+        assert set(fields) == required_fields, case.case_id
+        assert case.billing_units == 1.0
+        labelled_items = 0
+        for field_name, items in fields.items():
+            assert isinstance(items, list), (case.case_id, field_name)
+            assert all(isinstance(item, str) and item.strip() for item in items), (
+                case.case_id,
+                field_name,
+            )
+            labelled_items += len(items)
+
+        segments = case.input["transcript"]
+        assert isinstance(segments, list) and segments, case.case_id
+        assert any(
+            segment["speaker"] == "clinician" and not segment["unclear"]
+            for segment in segments
+        ), case.case_id
+        clear_clinician = " ".join(
+            " ".join(str(segment["text"]).casefold().split())
+            for segment in segments
+            if segment["speaker"] == "clinician" and not segment["unclear"]
+        )
+        for segment in segments:
+            assert segment["speaker"] in {"clinician", "patient", "unclear"}
+            assert 0 <= segment["startSeconds"] <= segment["endSeconds"] <= 600
+            assert 0 <= segment["confidence"] <= 1
+            assert isinstance(segment["unclear"], bool)
+            assert isinstance(segment["text"], str)
+            assert len(segment["text"]) <= 4000
+        transcript_texts.add(clear_clinician)
+        for field_name, items in fields.items():
+            for item in items:
+                normalized = " ".join(item.casefold().split())
+                assert normalized in clear_clinician, (
+                    f"{case.case_id} {field_name} label not grounded: {item!r}"
+                )
+
+        assert labelled_items > 0, case.case_id
+    assert len(transcript_texts) == 30
+
+    observations = [
+        CaseObservation(case=case, output={"fields": case.expected["fields"]})
+        for case in dataset.cases
+    ]
+    result = evaluate_metric("NFR-025", observations)
+    assert result.sample_size == 30
+    assert result.metric_value == 1.0
+    assert result.pass_rate == 1.0
