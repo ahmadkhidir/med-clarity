@@ -58,7 +58,16 @@ class Settings(BaseSettings):
     transcription_worker_poll_seconds: float = Field(default=2.0, gt=0)
     language_model_provider: str | None = None
     language_model_id: str | None = None
+    language_model_version: str | None = None
     language_model_api_key: SecretStr | None = None
+    language_model_endpoint: str | None = None
+    language_model_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    language_model_top_p: float = Field(default=1.0, gt=0.0, le=1.0)
+    language_model_max_output_tokens: int = Field(default=2048, ge=1, le=32768)
+    language_model_timeout_seconds: float = Field(default=30.0, gt=0)
+    extraction_max_attempts: int = Field(default=3, ge=1, le=20)
+    extraction_backoff_base_seconds: float = Field(default=5.0, gt=0)
+    extraction_worker_poll_seconds: float = Field(default=2.0, gt=0)
     speech_synthesis_provider: str | None = None
     speech_synthesis_model_id: str | None = None
     speech_synthesis_api_key: SecretStr | None = None

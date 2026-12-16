@@ -79,3 +79,38 @@ def test_pinned_speech_recognition_and_queue_settings_load_and_mask_secrets(
     assert settings.speech_recognition_api_key.get_secret_value() == "asr-secret-value"
     dumped = repr(settings) + settings.model_dump_json()
     assert "asr-secret-value" not in dumped
+
+
+def test_pinned_language_model_and_extraction_settings_load_and_mask_secrets(
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("LANGUAGE_MODEL_PROVIDER", "synthetic-llm")
+    monkeypatch.setenv("LANGUAGE_MODEL_ID", "llm-fixture-v1")
+    monkeypatch.setenv("LANGUAGE_MODEL_VERSION", "2026-12-01")
+    monkeypatch.setenv("LANGUAGE_MODEL_API_KEY", "llm-secret-value")
+    monkeypatch.setenv("LANGUAGE_MODEL_ENDPOINT", "https://llm.example.invalid/v1/generate")
+    monkeypatch.setenv("LANGUAGE_MODEL_TEMPERATURE", "0.1")
+    monkeypatch.setenv("LANGUAGE_MODEL_TOP_P", "0.95")
+    monkeypatch.setenv("LANGUAGE_MODEL_MAX_OUTPUT_TOKENS", "1024")
+    monkeypatch.setenv("LANGUAGE_MODEL_TIMEOUT_SECONDS", "12.5")
+    monkeypatch.setenv("EXTRACTION_MAX_ATTEMPTS", "4")
+    monkeypatch.setenv("EXTRACTION_BACKOFF_BASE_SECONDS", "2.5")
+    monkeypatch.setenv("EXTRACTION_WORKER_POLL_SECONDS", "1.5")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.language_model_provider == "synthetic-llm"
+    assert settings.language_model_id == "llm-fixture-v1"
+    assert settings.language_model_version == "2026-12-01"
+    assert settings.language_model_endpoint == "https://llm.example.invalid/v1/generate"
+    assert settings.language_model_temperature == 0.1
+    assert settings.language_model_top_p == 0.95
+    assert settings.language_model_max_output_tokens == 1024
+    assert settings.language_model_timeout_seconds == 12.5
+    assert settings.extraction_max_attempts == 4
+    assert settings.extraction_backoff_base_seconds == 2.5
+    assert settings.extraction_worker_poll_seconds == 1.5
+    assert settings.language_model_api_key is not None
+    assert settings.language_model_api_key.get_secret_value() == "llm-secret-value"
+    dumped = repr(settings) + settings.model_dump_json()
+    assert "llm-secret-value" not in dumped
