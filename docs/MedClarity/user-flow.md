@@ -34,13 +34,16 @@ flowchart TD
     RecState --> Stop[Tap stop or reach 10 minutes]
     Stop --> AudioOk{Audio accepted?}
     UploadAction --> AudioOk
-    AudioOk -- No --> AudioProblem[Inline: Reason shown and retry]
+    AudioOk -- No --> AudioProblem[Inline: No audible speech or reason shown with retake or upload]
     AudioProblem --> Record
     AudioOk -- Yes --> Chat[Screen: Consultation Chat]
     Chat --> Processing[Inline: Processing steps]
     Processing --> Transcribe[API: Transcribe audio]
     Transcribe --> TranscriptOk{Transcript ready?}
-    TranscriptOk -- No --> TranscriptProblem[Inline: Transcript unavailable and retry]
+    TranscriptOk -- No --> SpeechFound{Usable speech found?}
+    SpeechFound -- No --> NoSpeech[Inline: No usable speech with retake or upload]
+    NoSpeech --> Record
+    SpeechFound -- Yes, provider failed --> TranscriptProblem[Inline: Transcript unavailable and retry]
     TranscriptProblem --> Transcribe
     TranscriptOk -- Yes --> Explain[API: Extract instructions and write explanation]
     Explain --> Explained[Inline: Explanation with citations and audio]
@@ -70,11 +73,13 @@ flowchart TD
 
 **Alternate path B: Upload instead of live recording.** At step 4, Folake chooses "Upload a recording", selects a file within ten minutes, and the flow continues at step 5.
 
-**Alternate path C: Audio is not accepted.** At step 4 or step 5, if the microphone is denied, the file exceeds ten minutes, or no speech is detected, `Record` shows the reason and the retake or upload option, and the flow returns to step 4.
+**Alternate path C: Audio is not accepted.** At step 4 or step 5, if the microphone is denied, the file exceeds ten minutes, or the upload speech check finds no audible speech, `Record` shows the reason with the retake or upload option, and the flow returns to step 4. A rejected recording is replaced by the next upload on the same consultation with the same consent and signed link.
 
-**Alternate path D: Transcript is not ready.** At step 6, if transcription fails or the device is offline, `Consultation Chat` shows "Transcript unavailable" with a retry control and produces no explanation until the transcript is ready.
+**Alternate path D: Transcript is not ready.** At step 6, if transcription fails because the provider is unavailable or the device is offline, `Consultation Chat` shows "Transcript unavailable" with a retry control, keeps the audio for 24 hours, and produces no explanation until the transcript is ready.
 
-**Alternate path E: Change language instead of playing audio.** At step 8, if Folake opens the `Language picker`, chooses Yoruba, and applies it, the explanation reloads in Yoruba with the original quotes and their translations. The audio control states that Yoruba audio is unavailable and offers English audio. If translation fails, the explanation stays in English and a retry notice appears.
+**Alternate path E: No usable speech is detected during processing.** At step 6, `Consultation Chat` shows "No usable speech" with Record again and Upload another file. The Recording is rejected with reason no_speech, its audio and any transcript are absent, and no explanation or follow-up is offered. Choosing either action returns to step 4 on the same consultation, consent record, and signed link; the rejected Recording is replaced by the new attempt.
+
+**Alternate path F: Change language instead of playing audio.** At step 8, if Folake opens the `Language picker`, chooses Yoruba, and applies it, the explanation reloads in Yoruba with the original quotes and their translations. The audio control states that Yoruba audio is unavailable and offers English audio. If translation fails, the explanation stays in English and a retry notice appears.
 
 ### States & Overlays Referenced
 
@@ -82,8 +87,8 @@ flowchart TD
 |---|---|
 | Welcome | First visit, returning visit |
 | Consent | Awaiting patient, awaiting clinician, approved, declined |
-| Record | Ready, recording, paused, upload, microphone denied, no speech, over ten minutes, offline |
-| Consultation Chat | Processing, explanation, transcript unavailable, expired link, offline, audio error |
+| Record | Ready, recording, paused, upload, microphone denied, no audible speech, over ten minutes, offline |
+| Consultation Chat | Processing, no usable speech, explanation, transcript unavailable, expired link, offline, audio error |
 | Language picker | Open, language selected, audio unavailable, translation failed |
 
 ## Flow 2: Ask a follow-up and receive a safe answer
@@ -316,11 +321,11 @@ flowchart TD
 **Happy path:**
 
 1. `Consultation Chat` shows the explanation. Folake taps the Transcript tab.
-2. The transcript shows each segment with its speaker, timestamp, and text. Segments below the confidence threshold are marked "Unclear".
+2. The transcript shows each segment with its speaker, timestamp, and raw text. Segments marked unclear by transcription are labelled "Unclear".
 3. Folake taps a clear clinician line. The audio plays from that timestamp, with pause and replay.
 4. Outcome: she hears the clinician's exact words while the line stays highlighted.
 
-**Alternate path A: Unclear line.** At step 3, if she taps a line marked "Unclear", the marker stays, a note says the words were not heard clearly, and playback runs if audio remains. The explanation does not treat the line as confirmed.
+**Alternate path A: Unclear line.** At step 3, if she taps a line marked "Unclear", the marker and any raw words stay, a note says the words were not heard clearly, and playback runs if audio remains. The explanation does not treat the line as confirmed.
 
 **Alternate path B: Audio expired.** At step 3, if more than 24 hours have passed since the recording, the line shows "Audio expired. The transcript is kept for 14 days." No audio plays and the text remains.
 
@@ -330,10 +335,10 @@ flowchart TD
 
 | Screen or Overlay | States |
 |---|---|
-| Consultation Chat | Explanation, transcript, line selected, audio playing, audio expired, unclear line, offline |
+| Consultation Chat | Explanation, transcript, no usable speech, line selected, audio playing, audio expired, unclear line, offline |
 
 ## Global Flows
 
-- **Signed link gate.** A consultation URL opened after the 14-day retention or after consent revocation shows the `Consultation Chat` expired state with a link to `Welcome`; no transcript or audio is shown. There is no login screen, and a link is scoped to one consultation.
+- **Signed link gate.** A consultation URL opened after the 14-day retention or after consent revocation shows the `Consultation Chat` expired state with a link to `Welcome`; no transcript or audio is shown. There is no login screen, and a link is scoped to one consultation. A replacement recording after a rejected attempt stays on the same consultation and signed link and does not ask for consent again.
 - **Error recovery.** A server error shows an inline error with a retry control on `Consultation Chat` or `History`. An expired or revoked link shows the expired state and routes to `Welcome`. A lost connection pauses recording, shows an offline banner, and retries the upload when the connection returns. The browser never stores a transcript offline.
 - **Consent revocation.** From `Consultation Chat` or `Settings`, the patient opens "Revoke consent". `Delete confirmation` explains that audio and transcript are deleted within 24 hours. Confirming deletes the consultation, shows a deleted notice, and returns to `Welcome`; cancelling keeps the consultation.

@@ -2,7 +2,7 @@
 
 ## Schema Overview
 
-The model is consultation-centric and relational: a Consultation owns consent, one recording, transcript segments, a visit summary, explanations, follow-up messages, medicine checks, and access links, while MedicineReference is shared reference data. The session store holds the consultation records and preferences, the read-only medicine reference store holds MedicineReference, the object store holds audio and photos by object key, and the audit store holds AuditEvent. Child records such as TranscriptSegment, Explanation, Message, MedicineCheck, and AccessLink carry consultationId for consultation-scoped reads, a deliberate denormalization; Preference is standalone with no foreign key.
+The model is consultation-centric and relational: a Consultation owns consent, at most one current recording, transcript segments, a visit summary, explanations, follow-up messages, medicine checks, and access links, while MedicineReference is shared reference data. The session store holds the consultation records and preferences, the read-only medicine reference store holds MedicineReference, the object store holds audio and photos by object key, and the audit store holds AuditEvent. Child records such as TranscriptSegment, Explanation, Message, MedicineCheck, and AccessLink carry consultationId for consultation-scoped reads, a deliberate denormalization; Preference is standalone with no foreign key.
 
 ## Entity Relationships
 
@@ -57,7 +57,7 @@ erDiagram
         "failed",
         "deleted"
       ],
-      "description": "Current stage of the consultation."
+      "description": "Current stage of the consultation. `recording` also covers a rejected or no-usable-speech recording while a replacement is awaited; `failed` is a processing failure that can be retried."
     },
     "createdAt": {
       "type": "string",
@@ -80,7 +80,7 @@ erDiagram
     "retentionExpiresAt": {
       "type": "string",
       "format": "date-time",
-      "description": "When the transcript, explanation, messages, medicine check fields, and access links are deleted, 14 days after recording."
+      "description": "When the transcript, explanation, messages, medicine check fields, and access links are deleted, 14 days after the most recent accepted recording; accepting a replacement recording after a rejection starts the period again."
     }
   },
   "required": [
@@ -245,7 +245,7 @@ erDiagram
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/recording.schema.json",
   "title": "Recording",
-  "description": "Personal data: the consultation audio object and its processing state.",
+  "description": "Personal data: one consultation's current recording attempt and its processing state. A consultation holds at most one Recording; a rejected Recording is replaced by a retake or another upload, and the rejected audio is deleted.",
   "type": "object",
   "properties": {
     "id": {
@@ -292,7 +292,7 @@ erDiagram
         "transcribed",
         "deleted"
       ],
-      "description": "Current state of the recording."
+      "description": "Current state of the recording. An accepted recording becomes transcribed when segments are stored, or is marked rejected with reason no_speech when transcription finds no usable speech; a rejected recording can be replaced."
     },
     "rejectionReason": {
       "type": [
@@ -307,7 +307,7 @@ erDiagram
         "upload_failed",
         null
       ],
-      "description": "Why the recording has status rejected, or null. Content validation failures create a rejected Recording with the matching reason; transport or schema failures are rejected before a Recording is created."
+      "description": "Why the recording has status rejected, or null. Content validation failures and a transcription that finds no usable speech create a rejected Recording with the matching reason; transport or schema failures are rejected before a Recording is created. A rejected recording is not retryable for transcription."
     },
     "uploadedAt": {
       "type": "string",
@@ -317,7 +317,7 @@ erDiagram
     "expiresAt": {
       "type": "string",
       "format": "date-time",
-      "description": "When the audio object is deleted, 24 hours after the transcript is written."
+      "description": "When the audio object is deleted: 24 hours after the transcript is written, 24 hours after upload when transcription failed at the provider, or at rejection for a rejected recording."
     }
   },
   "required": [
@@ -343,7 +343,7 @@ erDiagram
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/transcript-segment.schema.json",
   "title": "TranscriptSegment",
-  "description": "Sensitive health data: one speaker-labelled segment of the consultation transcript.",
+  "description": "Sensitive health data: one speaker-labelled segment of the consultation transcript, carrying raw recognized words with an unclear marker when confidence is low or speakers overlap.",
   "type": "object",
   "properties": {
     "id": {
@@ -365,7 +365,7 @@ erDiagram
         "patient",
         "unclear"
       ],
-      "description": "Speaker label for the segment."
+      "description": "Speaker label for the segment; `unclear` when speakers overlap instead of assigning the segment to one speaker."
     },
     "startSeconds": {
       "type": "number",
@@ -381,18 +381,18 @@ erDiagram
     },
     "text": {
       "type": "string",
-      "description": "Sensitive health data: words heard in this segment.",
+      "description": "Sensitive health data: raw words produced by speech recognition for this segment, without correction or filling in; empty when no words were recognized. Raw words on an unclear segment are displayed only with the unclear marker and are never quoted as fact.",
       "maxLength": 4000
     },
     "confidence": {
       "type": "number",
       "minimum": 0,
       "maximum": 1,
-      "description": "Transcription confidence from 0 to 1."
+      "description": "Transcription confidence from 0 to 1; a value below 0.70 marks the segment unclear."
     },
     "unclear": {
       "type": "boolean",
-      "description": "True when confidence is below the threshold or speakers overlap."
+      "description": "True when confidence is below 0.70 or speakers overlap; overlap also sets speaker to unclear regardless of confidence."
     },
     "createdAt": {
       "type": "string",

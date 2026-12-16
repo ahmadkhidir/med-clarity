@@ -21,6 +21,9 @@
 | App header | Library: App header | Shows the product name and links to History and Settings | All | none | Static |
 | View tabs | Tabs | Switches between Explanation and Transcript | All | none | READ[Screen state] |
 | Processing status | Feedback | Shows transcribing, summarizing, and explaining steps | All | none | READ[Consultation(status)] |
+| No usable speech notice | Display | Says the recording had no usable speech and no explanation can be made | All | none | READ[Recording(status, rejectionReason)] |
+| Retake recording | Button | Returns to Record to record a replacement on this consultation | All | Secondary | Static |
+| Upload another file | Button | Returns to Record to upload a replacement on this consultation | All | Secondary | Static |
 | Explanation list | Display | Shows the explanation sections and statements | All | none | READ[ExplanationStatement(section, text, position)]; READ[ExplanationCitation(quote, quoteStartSeconds, referenceField)] |
 | Evidence citation | Button | Opens the evidence for a statement | All | Secondary | READ[ExplanationCitation(quote, quoteStartSeconds)] |
 | Transcript list | Display | Shows speaker-labelled segments with timestamps | All | none | READ[TranscriptSegment(speaker, startSeconds, endSeconds, text, unclear)] |
@@ -47,8 +50,9 @@
 | Screen | Empty | The consultation has no transcript or explanation | Empty state with Start a consultation and History actions. |
 | Screen | Error | The consultation or explanation cannot be loaded | Inline error with retry and Settings link. |
 | Screen | Processing | Processing has started and the explanation is not ready | Processing steps with the Processing motion asset and a note that the explanation will appear. |
+| Screen | No usable speech | Transcription finds no usable speech during processing, so the Recording is rejected with reason no_speech | "No usable speech" notice with Retake recording and Upload another file; no transcript, explanation, or follow-up appears. |
 | Screen | Explanation | The explanation is ready | Explanation sections, citations, audio player, and follow-up composer. |
-| Screen | Transcript view | The Transcript tab is selected | Speaker-labelled segments with timestamps and unclear markers. |
+| Screen | Transcript view | The Transcript tab is selected | Speaker-labelled segments with timestamps, raw words, and unclear markers. |
 | Transcript line | Audio expired | A transcript line is tapped more than 24 hours after recording | "Audio expired. The transcript is kept for 14 days." |
 | Screen | Follow-up answer | A cited answer is added | The answer appears with its citation; tapping the citation opens Evidence. |
 | Screen | Escalated | The agent cannot ground an answer | Escalation banner with what to ask the clinician or pharmacist. |
@@ -69,7 +73,7 @@
 | Language picker | Open | The language picker is opened | Five language options with the current one selected. |
 | Language picker | Translation failed | The translation request fails | The English explanation stays and a retry notice appears. |
 | Language picker | Audio unavailable | The chosen language has no audio voice | The picker notes that audio is unavailable and offers English audio. |
-| Transcript line | Unclear | A tapped line is below the confidence threshold | The line keeps its unclear marker and playback runs if audio remains. |
+| Transcript line | Unclear | A line is marked unclear by transcription | The line keeps its Unclear marker and raw words, a note says the words were not heard clearly, and playback runs if audio remains. |
 | Explanation list | Empty section | A section has no grounded item | The section says the visit did not cover it. |
 | Explanation list | Unsupported claim omitted | A claim has no source | The statement is omitted and the section says the visit did not cover it. |
 | Explanation list | Unconfirmed dose | A dose appears only in an unclear segment | The dose is marked unconfirmed and the patient is asked to check the pack or clinician. |

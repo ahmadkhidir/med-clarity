@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|
 | 1 | Welcome | [01-welcome](screens/01-welcome.md) | `/` | Web | FEAT-001, FEAT-007, FEAT-011, FEAT-012 |
 | 2 | Consent | [02-consent](screens/02-consent.md) | `/consultations/new/consent` | Web | FEAT-001 |
-| 3 | Record | [03-record](screens/03-record.md) | `/consultations/new/record` | Web | FEAT-002 |
+| 3 | Record | [03-record](screens/03-record.md) | `/consultations/new/record` | Web | FEAT-002, FEAT-003 |
 | 4 | Consultation Chat | [04-consultation-chat](screens/04-consultation-chat.md) | `/consultations/:consultationId` | Web | FEAT-003, FEAT-004, FEAT-005, FEAT-006, FEAT-007, FEAT-008, FEAT-009, FEAT-010, FEAT-011, FEAT-012 |
 | 5 | History | [05-history](screens/05-history.md) | `/consultations` | Web | FEAT-003, FEAT-005, FEAT-008, FEAT-011 |
 | 6 | Settings | [06-settings](screens/06-settings.md) | `/settings` | Web | FEAT-001, FEAT-007, FEAT-008, FEAT-012 |
@@ -26,6 +26,7 @@ flowchart TD
     Consent -->|Back| Welcome
     Record -->|Recording accepted| Chat[Consultation Chat]
     Record -->|Back| Consent
+    Chat -->|Retake after no usable speech| Record
     Chat -->|Open history| History
     Chat -->|Expired or deleted| Welcome
     Chat -->|Open settings| Settings
