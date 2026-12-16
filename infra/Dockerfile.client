@@ -1,8 +1,9 @@
 # Production image for the Next.js App Router client (NFR-008, NFR-022).
 # Build from the repository root:
 #   docker build -f infra/Dockerfile.client -t medclarity-client .
-# Uses the root pnpm workspace and pnpm-lock.yaml; .assets/brand-mark is mounted from the
-# repository because the client serves ledger assets without copying them into client/.
+# Uses the root pnpm workspace and pnpm-lock.yaml; .assets/brand-mark and
+# .assets/processing-motion are copied from the repository because the client
+# serves ledger assets without copying them into client/.
 
 FROM node:24.20.0-bookworm-slim AS toolchain
 
@@ -23,6 +24,7 @@ RUN pnpm install --frozen-lockfile
 FROM deps AS builder
 
 COPY .assets/brand-mark ./.assets/brand-mark
+COPY .assets/processing-motion/master.riv ./.assets/processing-motion/master.riv
 COPY client ./client
 RUN pnpm --dir client build
 
