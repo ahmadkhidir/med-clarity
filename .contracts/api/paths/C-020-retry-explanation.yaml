@@ -1,14 +1,26 @@
 post:
   x-contract-id: C-020
-  x-contract-status: frozen
+  x-contract-status: frozen-revision-1
   x-contract-entities: [Consultation, Explanation]
   operationId: retryExplanation
   summary: Retry explanation generation after a model failure.
   description: |
-    Re-queues explanation generation for a consultation whose transcript and visit summary
-    remain after an explanation-model failure, returning the `Consultation` in processing
-    status. The client keeps showing the transcript and summary with a retry control and no
-    unsupported explanation text (NFR degradation table, FEAT-005).
+    Re-queues explanation generation for a consultation whose Explanation failed after bounded
+    automatic retries were exhausted, returning the `Consultation` in `processing` status and
+    transitioning the `Explanation` to `pending`. Retry reuses the retained transcript and
+    ready visit summary without a new recording or consent and is allowed only when the
+    Explanation is failed, the VisitSummary is ready with at least one item, the signed link is
+    valid, the consultation is not deleted or revoked, and the transcript is within its 14-day
+    retention period (FEAT-005). A repeated failure returns both Explanation and Consultation to
+    `failed` with no statements stored or published.
+
+    While the explanation is pending or failed the visit summary remains visible with the
+    pending or failed notice. Retry is refused with `409` when the Explanation is not in a
+    retryable failed state, including while generation is pending, automatically retrying, or
+    ready; when the VisitSummary is not ready; or when no Explanation exists because the summary
+    is ready with zero items (no clinician instructions). Once the signed link has expired or
+    been revoked, the consultation has been deleted, or the transcript's 14-day retention has
+    elapsed, the request is refused with `410`.
   tags: [explanation]
   security:
     - signedLink: []
@@ -18,7 +30,7 @@ post:
     - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
   responses:
     '202':
-      description: Explanation retry accepted.
+      description: Explanation retry accepted; the Explanation is pending and the Consultation is processing.
       content:
         application/json:
           schema:
@@ -28,12 +40,19 @@ post:
     '404':
       $ref: '../openapi.yaml#/components/responses/NotFound'
     '409':
-      description: Explanation is not in a retryable failed state or the summary is not ready.
+      description: |
+        Explanation is not in a retryable failed state, including while generation is pending,
+        automatically retrying, or ready; the VisitSummary is not ready; or no Explanation exists
+        because the summary is ready with zero items (no clinician instructions).
       content:
         application/json:
           schema:
             $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     '410':
-      $ref: '../openapi.yaml#/components/responses/Gone'
+      description: Signed link expired or was revoked, the consultation was deleted or revoked, or the transcript's 14-day retention has elapsed; retry is not allowed and the explanation stays failed or absent.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     '500':
       $ref: '../openapi.yaml#/components/responses/ServerError'

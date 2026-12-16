@@ -19,7 +19,7 @@
         "failed",
         "deleted"
       ],
-      "description": "Current stage of the consultation. `recording` also covers a rejected or no-usable-speech recording while a replacement is awaited; `processing` while a VisitSummary is pending; `failed` when extraction fails after bounded retries or another processing failure that can be retried; `ready` when the summary is ready and no later processing step is pending."
+      "description": "Current stage of the consultation. `recording` also covers a rejected or no-usable-speech recording while a replacement is awaited; `processing` while a VisitSummary or Explanation is pending, including an explanation retry; `failed` when extraction fails after bounded retries, when explanation generation fails after bounded retries, or when another processing failure that can be retried occurs; `ready` when the summary is ready with no explanation required or the explanation is ready, and no later processing step is pending."
     },
     "createdAt": {
       "type": "string",

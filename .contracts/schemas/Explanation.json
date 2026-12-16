@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/explanation.schema.json",
   "title": "Explanation",
-  "description": "Sensitive health data: one language version of a consultation explanation. The initial version is stored in en-NG; other language versions are created on request and preserve citation identifiers and doses.",
+  "description": "Sensitive health data: one language version of a consultation explanation. One initial en-NG Explanation is created pending when a ready VisitSummary has at least one item; no Explanation is created or retained when the summary is ready with zero items (no clinician instructions). Other language versions are created on request and preserve citation identifiers and doses.",
   "type": "object",
   "properties": {
     "id": {
@@ -31,7 +31,7 @@
         "ready",
         "failed"
       ],
-      "description": "Readiness state; pending until generation finishes, ready when the explanation is available, failed when no explanation could be produced."
+      "description": "Readiness state: pending from creation or Retry explanation until generation finishes, ready when the explanation is available, failed when no explanation could be produced after bounded automatic retries. A failed version keeps no statements, and no partial explanation is stored or published."
     },
     "createdAt": {
       "type": "string",
