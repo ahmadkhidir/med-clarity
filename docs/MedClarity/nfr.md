@@ -41,11 +41,11 @@ Availability, performance, security, privacy, accessibility, and model quality a
 | Failure | Behavior |
 |---|---|
 | Speech recognition provider | The recording is kept; the patient sees "transcript unavailable" and can retry for 24 hours. |
-| Visit extraction model | The transcript remains; the visit summary and explanation show a retry control and no summary item or explanation appears. |
-| Explanation model | The transcript and summary remain; the explanation shows a retry control and no unsupported text. |
+| Visit extraction model | The transcript remains; the visit summary shows Retry summary and no summary item or explanation appears, and explanation retry is unavailable because no summary is ready. |
+| Explanation model | The transcript and visit summary remain visible; the explanation shows "Writing your explanation" while pending or "Explanation unavailable" with Retry explanation when failed, and no unsupported or partial explanation text appears. |
 | Translation provider | The source-language explanation remains; the translation control shows unavailable. |
 | Audio provider | The text remains; the audio control shows unavailable and offers English audio when possible. |
-| Medicine reference | The transcript-only explanation remains; the medicine is marked unverified. |
+| Medicine reference | The transcript-only explanation remains; the medicine is marked unverified and cited only to the transcript segment. |
 | Hosting or database | The client shows a maintenance message; no new recordings are accepted. |
 
 The maintenance window is Sunday 02:00 to 04:00 West Africa Time. The app shows an in-app notice 24 hours before a scheduled window.

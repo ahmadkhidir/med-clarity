@@ -57,7 +57,7 @@ erDiagram
         "failed",
         "deleted"
       ],
-      "description": "Current stage of the consultation. `recording` also covers a rejected or no-usable-speech recording while a replacement is awaited; `processing` while a VisitSummary is pending; `failed` when extraction fails after bounded retries or another processing failure that can be retried; `ready` when the summary is ready and no later processing step is pending."
+      "description": "Current stage of the consultation. `recording` also covers a rejected or no-usable-speech recording while a replacement is awaited; `processing` while a VisitSummary or Explanation is pending, including an explanation retry; `failed` when extraction fails after bounded retries, when explanation generation fails after bounded retries, or when another processing failure that can be retried occurs; `ready` when the summary is ready with no explanation required or the explanation is ready, and no later processing step is pending."
     },
     "createdAt": {
       "type": "string",
@@ -677,7 +677,7 @@ erDiagram
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/explanation.schema.json",
   "title": "Explanation",
-  "description": "Sensitive health data: one language version of a consultation explanation. The initial version is stored in en-NG; other language versions are created on request and preserve citation identifiers and doses.",
+  "description": "Sensitive health data: one language version of a consultation explanation. One initial en-NG Explanation is created pending when a ready VisitSummary has at least one item; no Explanation is created or retained when the summary is ready with zero items (no clinician instructions). Other language versions are created on request and preserve citation identifiers and doses.",
   "type": "object",
   "properties": {
     "id": {
@@ -706,7 +706,7 @@ erDiagram
         "ready",
         "failed"
       ],
-      "description": "Readiness state; pending until generation finishes, ready when the explanation is available, failed when no explanation could be produced."
+      "description": "Readiness state: pending from creation or Retry explanation until generation finishes, ready when the explanation is available, failed when no explanation could be produced after bounded automatic retries. A failed version keeps no statements, and no partial explanation is stored or published."
     },
     "createdAt": {
       "type": "string",
@@ -738,7 +738,7 @@ erDiagram
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/explanation-statement.schema.json",
   "title": "ExplanationStatement",
-  "description": "Sensitive health data: one plain-language statement in an explanation.",
+  "description": "Sensitive health data: one plain-language statement in an explanation. Statement text carries any flag-derived caveat, ambiguity wording, or incomplete-ending warning; citations carry the supporting sources.",
   "type": "object",
   "properties": {
     "id": {
@@ -762,7 +762,7 @@ erDiagram
     },
     "text": {
       "type": "string",
-      "description": "Sensitive health data: plain-language statement.",
+      "description": "Sensitive health data: plain-language statement, including any fixed caveat, ambiguity, or incomplete-ending wording required by the summary flags it derives from.",
       "maxLength": 4000
     },
     "position": {
@@ -795,7 +795,7 @@ erDiagram
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/explanation-citation.schema.json",
   "title": "ExplanationCitation",
-  "description": "Sensitive health data: the transcript segment or reference field that supports one explanation statement. Exactly one of segmentId and medicineReferenceId is set; referenceField is set only with medicineReferenceId.",
+  "description": "Sensitive health data: the transcript segment or reference field that supports one explanation statement. Exactly one of segmentId and medicineReferenceId is set; referenceField is set only with medicineReferenceId. A transcript citation quotes a stored segment's text verbatim at its start offset; a reference citation quotes one field of a matched MedicineReference and carries no timestamp.",
   "type": "object",
   "properties": {
     "id": {
@@ -811,14 +811,14 @@ erDiagram
         "string",
         "null"
       ],
-      "description": "Reference to the TranscriptSegment quoted, or null when the source is a reference field."
+      "description": "Reference to the TranscriptSegment quoted, or null when the source is a reference field. An unclear segment may be cited only for an intentionally ambiguous or unconfirmed statement."
     },
     "medicineReferenceId": {
       "type": [
         "string",
         "null"
       ],
-      "description": "Reference to the MedicineReference used, or null when the source is a transcript segment."
+      "description": "Reference to the MedicineReference used, or null when the source is a transcript segment. Only a MedicineReference uniquely matched to a medicine item in the visit summary may be cited."
     },
     "referenceField": {
       "type": [
@@ -831,11 +831,11 @@ erDiagram
         "dose",
         null
       ],
-      "description": "Field of the MedicineReference used, or null for a transcript citation."
+      "description": "Field of the MedicineReference used, or null for a transcript citation. warnings quotes one warning entry verbatim; dose is general medicine information and never fills a missing or unclear prescribed dose."
     },
     "quote": {
       "type": "string",
-      "description": "Sensitive health data: quoted transcript text or reference field text.",
+      "description": "Sensitive health data: quoted transcript text or reference field text. For a transcript citation it equals the cited segment's stored text verbatim; for a reference citation it equals the cited field text verbatim.",
       "maxLength": 2000
     },
     "quoteTranslation": {
@@ -873,7 +873,7 @@ erDiagram
       ],
       "minimum": 0,
       "maximum": 600,
-      "description": "Sensitive health data: start offset of the quoted segment in seconds, or null for a reference field."
+      "description": "Sensitive health data: start offset of the quoted segment in seconds, equal to the cited TranscriptSegment startSeconds for a transcript citation, or null for a reference field."
     }
   },
   "required": [
