@@ -1,0 +1,114 @@
+/**
+ * Lucide outline icons for the Consultation Chat screen (ISC licence, 24 grid, 2 stroke).
+ * Iconography direction: branding.md Asset Style Guide.
+ */
+
+export interface ChatIconProps {
+  className?: string;
+}
+
+function baseProps(className?: string) {
+  return {
+    xmlns: 'http://www.w3.org/2000/svg',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 2,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    className,
+    'aria-hidden': true,
+    focusable: false,
+  };
+}
+
+export function AlertCircleIcon({ className }: ChatIconProps) {
+  return (
+    <svg {...baseProps(className)}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 8v4" />
+      <path d="M12 16h.01" />
+    </svg>
+  );
+}
+
+export function AlertTriangleIcon({ className }: ChatIconProps) {
+  return (
+    <svg {...baseProps(className)}>
+      <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+      <path d="M12 9v4" />
+      <path d="M12 17h.01" />
+    </svg>
+  );
+}
+
+export function WifiOffIcon({ className }: ChatIconProps) {
+  return (
+    <svg {...baseProps(className)}>
+      <path d="M12 20h.01" />
+      <path d="M8.5 16.429a5 5 0 0 1 7 0" />
+      <path d="M5 12.859a10 10 0 0 1 5.17-2.69" />
+      <path d="M19 12.859a10 10 0 0 0-2.007-1.523" />
+      <path d="M2 8.82a15 15 0 0 1 4.177-2.643" />
+      <path d="M22 8.82a15 15 0 0 0-11.288-3.764" />
+      <path d="m2 2 20 20" />
+    </svg>
+  );
+}
+
+export function PlayIcon({ className }: ChatIconProps) {
+  return (
+    <svg {...baseProps(className)}>
+      <polygon points="6 3 20 12 6 21 6 3" />
+    </svg>
+  );
+}
+
+export function PauseIcon({ className }: ChatIconProps) {
+  return (
+    <svg {...baseProps(className)}>
+      <rect x="14" y="4" width="4" height="16" rx="1" />
+      <rect x="6" y="4" width="4" height="16" rx="1" />
+    </svg>
+  );
+}
+
+export function ReplayIcon({ className }: ChatIconProps) {
+  return (
+    <svg {...baseProps(className)}>
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+    </svg>
+  );
+}
+
+export function ClockIcon({ className }: ChatIconProps) {
+  return (
+    <svg {...baseProps(className)}>
+      <circle cx="12" cy="12" r="10" />
+      <polyline points="12 6 12 12 16 14" />
+    </svg>
+  );
+}
+
+export function RetryIcon({ className }: ChatIconProps) {
+  return (
+    <svg {...baseProps(className)}>
+      <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" />
+      <path d="M21 3v5h-5" />
+    </svg>
+  );
+}
+
+export function ListIcon({ className }: ChatIconProps) {
+  return (
+    <svg {...baseProps(className)}>
+      <path d="M8 6h13" />
+      <path d="M8 12h13" />
+      <path d="M8 18h13" />
+      <path d="M3 6h.01" />
+      <path d="M3 12h.01" />
+      <path d="M3 18h.01" />
+    </svg>
+  );
+}

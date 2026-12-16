@@ -1,0 +1,33 @@
+/* Consultation Chat helpers built only from MedClarity tokens (NFR-034). */
+
+.processingPulse {
+  animation: processingPulse var(--mc-motion-ambient-breathe-duration)
+    var(--mc-motion-ambient-breathe-easing) infinite;
+}
+
+@keyframes processingPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .processingPulse {
+    animation: none;
+  }
+}
+
+:global([data-reduce-motion="true"]) .processingPulse {
+  animation: none;
+}
+
+.motionFrame {
+  width: calc(var(--mc-space-8) + var(--mc-space-8));
+  height: calc(var(--mc-space-8) + var(--mc-space-8));
+}
