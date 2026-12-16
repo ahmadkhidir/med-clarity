@@ -44,6 +44,10 @@ from app.db.session import (
     session_scope,
 )
 from app.jobs.clock import Clock, SystemClock
+from app.jobs.explanation import (
+    clear_explanations_for_consultation,
+    enqueue_explanation,
+)
 from app.models.consultation import ConsentRecord, Consultation
 from app.models.extraction import VisitExtractionJob
 from app.models.recording import TranscriptSegment
@@ -384,6 +388,11 @@ class ExtractionWorker:
             for segment in transcript
         ):
             self._cancel_existing_summary_items(session, summary.id)
+            clear_explanations_for_consultation(
+                session,
+                consultation_id=consultation.id,
+                now=now,
+            )
             job.status = "completed"
             # The shared operational job table's legacy outcome enum has no extraction value;
             # internal queue status carries the completed state.
@@ -623,7 +632,20 @@ class ExtractionWorker:
                     source_count += 1
             summary.status = "ready"
             summary.updated_at = now
-            consultation.status = "ready"
+            if prepared:
+                enqueue_explanation(
+                    session,
+                    consultation_id=consultation.id,
+                    now=now,
+                )
+                consultation.status = "processing"
+            else:
+                clear_explanations_for_consultation(
+                    session,
+                    consultation_id=consultation.id,
+                    now=now,
+                )
+                consultation.status = "ready"
             consultation.updated_at = now
             job.status = "completed"
             job.outcome = None
@@ -677,6 +699,11 @@ class ExtractionWorker:
 
             if dead_letter:
                 self._cancel_existing_summary_items(session, summary.id)
+                clear_explanations_for_consultation(
+                    session,
+                    consultation_id=consultation.id,
+                    now=now,
+                )
                 job.status = "dead_letter"
                 job.last_error_code = error_code
                 job.lease_expires_at = None

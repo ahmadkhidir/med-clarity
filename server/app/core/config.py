@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     extraction_max_attempts: int = Field(default=3, ge=1, le=20)
     extraction_backoff_base_seconds: float = Field(default=5.0, gt=0)
     extraction_worker_poll_seconds: float = Field(default=2.0, gt=0)
+    explanation_max_attempts: int = Field(default=3, ge=1, le=20)
+    explanation_backoff_base_seconds: float = Field(default=5.0, gt=0)
+    explanation_worker_poll_seconds: float = Field(default=2.0, gt=0)
     speech_synthesis_provider: str | None = None
     speech_synthesis_model_id: str | None = None
     speech_synthesis_api_key: SecretStr | None = None

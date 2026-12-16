@@ -388,7 +388,8 @@ def test_transcription_completion_enqueues_extraction_and_workers_are_isolated(
         assert session.scalar(select(SummaryItem)) is not None
         consultation = session.get(Consultation, "consultation-1")
         assert consultation is not None
-        assert consultation.status == "ready"
+        # FEAT-005 keeps the consultation processing while the initial explanation is pending.
+        assert consultation.status == "processing"
 
 
 def test_success_writes_grounded_summary_items_atomically_without_transaction_during_io(
@@ -497,7 +498,8 @@ def test_success_writes_grounded_summary_items_atomically_without_transaction_du
     with session_factory() as session:
         consultation = session.get(Consultation, "consultation-1")
         assert consultation is not None
-        assert consultation.status == "ready"
+        # FEAT-005 keeps the consultation processing while the initial explanation is pending.
+        assert consultation.status == "processing"
         summary = session.scalar(select(VisitSummary))
         assert summary is not None
         assert summary.status == "ready"
