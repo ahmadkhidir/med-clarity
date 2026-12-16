@@ -1,15 +1,23 @@
 get:
   x-contract-id: C-017
-  x-contract-status: frozen
+  x-contract-status: frozen-revision-1
   x-contract-entities: [VisitSummary, SummaryItem, SummarySource]
   operationId: getVisitSummary
   summary: Read the five-section visit summary with sources.
   description: |
-    Returns the `VisitSummary` and its ordered `SummaryItem` records grouped by the five sections
-    (condition, tests, medicines, follow_up, warning_signs), each with the `SummarySource`
-    transcript quotes that support it. Items are ordered by section in that order and `position`
-    ascending within a section. Sections with no supporting segment are returned empty rather
-    than filled in (FEAT-004).
+    Returns a ready `VisitSummary` with its ordered `SummaryItem` records grouped by the five
+    sections (condition, tests, medicines, follow_up, warning_signs), each with the
+    `SummarySource` transcript quotes that support it. Items are ordered by section in that order
+    and `position` ascending within a section. Each item carries its text, `flags` (the state
+    flags that drive patient-visible labels and notes), and `genericName` (set only for a
+    medicine item uniquely matched to a MedicineReference entry). Sources carry only the linked
+    TranscriptSegment `segmentId` and quote, never medicine-reference citations; the source
+    timestamp is read from the linked TranscriptSegment via C-015 using that `segmentId`.
+    Sections with no supporting segment are returned empty rather than filled in, and a ready
+    summary with no clinician instructions returns an empty `items` array (FEAT-004).
+
+    While the summary is pending or extraction failed, the request returns `409` with no summary
+    items. A failed extraction can be retried with C-028.
   tags: [summary]
   security:
     - signedLink: []
@@ -35,7 +43,7 @@ get:
                 items:
                   type: object
                   additionalProperties: false
-                  required: [id, summaryId, section, text, position, createdAt, sources]
+                  required: [id, summaryId, section, text, position, flags, genericName, createdAt, sources]
                   properties:
                     id:
                       $ref: '../../schemas/SummaryItem.json#/properties/id'
@@ -47,6 +55,10 @@ get:
                       $ref: '../../schemas/SummaryItem.json#/properties/text'
                     position:
                       $ref: '../../schemas/SummaryItem.json#/properties/position'
+                    flags:
+                      $ref: '../../schemas/SummaryItem.json#/properties/flags'
+                    genericName:
+                      $ref: '../../schemas/SummaryItem.json#/properties/genericName'
                     createdAt:
                       $ref: '../../schemas/SummaryItem.json#/properties/createdAt'
                     sources:
@@ -59,7 +71,7 @@ get:
     '404':
       $ref: '../openapi.yaml#/components/responses/NotFound'
     '409':
-      description: Visit summary is still pending or extraction failed.
+      description: Visit summary is pending or extraction failed; no summary items are returned. A failed extraction can be retried with C-028.
       content:
         application/json:
           schema:

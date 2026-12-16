@@ -1,0 +1,48 @@
+post:
+  x-contract-id: C-028
+  x-contract-status: frozen
+  x-contract-entities: [Consultation, VisitSummary, TranscriptSegment]
+  operationId: retrySummary
+  summary: Retry visit summary extraction after a model failure.
+  description: |
+    Re-queues visit summary extraction for a consultation whose VisitSummary failed after
+    bounded automatic retries, returning the `Consultation` in `processing` status and the
+    `VisitSummary` in `pending` status. Retry reuses the stored transcript without a new
+    recording or consent and is allowed only while the signed link is valid, the consultation
+    is not deleted or revoked, and the transcript is within its 14-day retention period. A
+    repeated failure returns both `VisitSummary` and `Consultation` to `failed` (FEAT-004).
+
+    Retry is refused with `409` when the summary is not in a retryable failed state, including
+    while extraction is pending or ready, or when no summary exists because no usable speech was
+    found. Once the signed link has expired or been revoked, the consultation has been deleted,
+    or the transcript's 14-day retention has elapsed, the request is refused with `410`.
+  tags: [summary]
+  security:
+    - signedLink: []
+    - sessionKey: []
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
+    - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+  responses:
+    '202':
+      description: Visit summary extraction retry accepted.
+      content:
+        application/json:
+          schema:
+            $ref: '../../schemas/Consultation.json'
+    '401':
+      $ref: '../openapi.yaml#/components/responses/Unauthorized'
+    '404':
+      $ref: '../openapi.yaml#/components/responses/NotFound'
+    '409':
+      description: |
+        Visit summary is not in a retryable failed state, including while extraction is pending
+        or ready, or no summary exists because no usable speech was found.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    '410':
+      $ref: '../openapi.yaml#/components/responses/Gone'
+    '500':
+      $ref: '../openapi.yaml#/components/responses/ServerError'

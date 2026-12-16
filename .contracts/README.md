@@ -11,7 +11,7 @@ conformance commands for those surfaces.
 
 | Surface | Profile | Files |
 |---|---|---|
-| HTTP / JSON | OpenAPI 3.1 (`api/openapi.yaml`, path files in `api/paths/`) | 27 interface files `C-001`–`C-027` under `api/paths/` |
+| HTTP / JSON | OpenAPI 3.1 (`api/openapi.yaml`, path files in `api/paths/`) | 28 interface files `C-001`–`C-028` under `api/paths/` |
 
 `schemas/<Entity>.json` holds the entity schemas emitted from `docs/MedClarity/schema.md`. They are
 generated: regenerate with `scaffold.mjs entities --emit` and never edit one by hand.
@@ -47,3 +47,4 @@ generated: regenerate with `scaffold.mjs entities --emit` and never edit one by 
 | C-025 | POST `/consultations/{consultationId}/medicine-checks/photo` — read a prescription photo | Web client → API gateway | MedicineCheck, MedicineReference | [C-025-check-prescription-photo.yaml](api/paths/C-025-check-prescription-photo.yaml) |
 | C-026 | POST `/consultations/{consultationId}/medicine-checks/manual` — create a manual medicine check | Web client → API gateway | MedicineCheck, MedicineReference | [C-026-create-manual-medicine-check.yaml](api/paths/C-026-create-manual-medicine-check.yaml) |
 | C-027 | POST `/consultations/{consultationId}/medicine-checks/{medicineCheckId}/confirm` — confirm a medicine check | Web client → API gateway | MedicineCheck, MedicineReference | [C-027-confirm-medicine-check.yaml](api/paths/C-027-confirm-medicine-check.yaml) |
+| C-028 | POST `/consultations/{consultationId}/summary/retry` — retry visit summary extraction | Web client → API gateway | Consultation, VisitSummary, TranscriptSegment | [C-028-retry-summary.yaml](api/paths/C-028-retry-summary.yaml) |

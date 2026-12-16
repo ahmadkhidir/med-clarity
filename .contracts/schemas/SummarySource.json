@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/summary-source.schema.json",
   "title": "SummarySource",
-  "description": "Sensitive health data: the transcript segment that supports one summary item.",
+  "description": "Sensitive health data: the transcript segment that supports one summary item; reference citations belong to ExplanationCitation and MessageCitation, not summary sources.",
   "type": "object",
   "properties": {
     "id": {
