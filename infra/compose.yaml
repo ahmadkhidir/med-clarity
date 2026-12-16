@@ -56,6 +56,11 @@ services:
     env_file:
       - path: ../.env
         required: false
+    environment:
+      # Local-dev-only, fixed static KMS key for SSE-S3 AES256 writes (NFR-018):
+      # <key-id>:<base64 32-byte key>. Fixed so encrypted local objects stay readable across
+      # restarts; production uses the hosting provider's KMS, never this value.
+      MINIO_KMS_SECRET_KEY: "medclarity-local-dev:wWVkY2xhcml0eS1sb2NhbC1kZXYtc3RhdGljLWtleSE="
     entrypoint: ["/bin/sh", "/usr/local/bin/medclarity-minio-entrypoint.sh"]
     ports:
       - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
