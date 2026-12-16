@@ -111,6 +111,7 @@ class DatasetCase(BaseModel):
 
     case_id: str
     expected: dict[str, Any]
+    input: dict[str, Any] = Field(default_factory=dict)
     billing_units: float = Field(default=1.0, gt=0)
 
     @field_validator("case_id")

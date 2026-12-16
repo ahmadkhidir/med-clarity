@@ -1,0 +1,1892 @@
+{
+  "dataset_id": "nfr-025-transcripts-v1",
+  "nfr_id": "NFR-025",
+  "version": "v1",
+  "provenance": "synthetic",
+  "evaluated_manifest_fingerprint": "2a285e289fd1c838d851ca6123a9046eae62e9adba5fe9b5a812e986402b4c0a",
+  "cases": [
+    {
+      "case_id": "nfr025-001",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Uncomplicated malaria in an adult",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 1.0,
+            "endSeconds": 4.0,
+            "text": "Doctor, I have been having fever and headache since yesterday.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 14.0,
+            "text": "This looks like malaria. Take artemether-lumefantrine, 20/120 mg, twice daily for three days.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 14.5,
+            "endSeconds": 16.0,
+            "text": "Should I eat before taking it?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 16.5,
+            "endSeconds": 25.0,
+            "text": "Take it with food. Return in three days if fever continues, and come back sooner for severe headache, yellow eyes, or difficulty breathing.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Artemether-lumefantrine"
+          ],
+          "dose": [
+            "20/120 mg"
+          ],
+          "frequency": [
+            "twice daily"
+          ],
+          "follow_up": [
+            "return in three days if fever continues"
+          ],
+          "warning_signs": [
+            "severe headache",
+            "yellow eyes",
+            "difficulty breathing"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-002",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Hypertension follow-up",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 3.5,
+            "text": "My blood pressure medicine is finished.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.0,
+            "endSeconds": 12.0,
+            "text": "Your blood pressure is still high. Start amlodipine, 5 mg, once daily.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 12.5,
+            "endSeconds": 14.0,
+            "text": "Any side effects?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 14.5,
+            "endSeconds": 23.0,
+            "text": "Return in two weeks. Return immediately if you notice dizziness, chest pain, or swelling of the legs.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Amlodipine"
+          ],
+          "dose": [
+            "5 mg"
+          ],
+          "frequency": [
+            "once daily"
+          ],
+          "follow_up": [
+            "return in two weeks"
+          ],
+          "warning_signs": [
+            "dizziness",
+            "chest pain",
+            "swelling of the legs"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-003",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Type 2 diabetes review",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 1.0,
+            "endSeconds": 4.5,
+            "text": "I feel tired and thirsty every day.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 5.0,
+            "endSeconds": 15.0,
+            "text": "Your sugar is high. Take metformin, 500 mg, twice daily with meals.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 15.5,
+            "endSeconds": 17.0,
+            "text": "When should I come back?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 17.5,
+            "endSeconds": 27.0,
+            "text": "Return in one month for a repeat test. Watch for blurred vision, numbness in the feet, or severe weakness.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Metformin"
+          ],
+          "dose": [
+            "500 mg"
+          ],
+          "frequency": [
+            "twice daily"
+          ],
+          "follow_up": [
+            "return in one month"
+          ],
+          "warning_signs": [
+            "blurred vision",
+            "numbness in the feet",
+            "severe weakness"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-004",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Urinary tract infection",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "It burns when I pass urine and I feel like going again.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 13.0,
+            "text": "This is a urine infection. Take nitrofurantoin, 100 mg, twice daily.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 13.5,
+            "endSeconds": 15.0,
+            "text": "What if it does not stop?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 15.5,
+            "endSeconds": 24.0,
+            "text": "Return in three days if symptoms persist. Come earlier for fever, back pain, or blood in urine.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Nitrofurantoin"
+          ],
+          "dose": [
+            "100 mg"
+          ],
+          "frequency": [
+            "twice daily"
+          ],
+          "follow_up": [
+            "return in three days if symptoms persist"
+          ],
+          "warning_signs": [
+            "fever",
+            "back pain",
+            "blood in urine"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-005",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Anaemia in pregnancy",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 1.0,
+            "endSeconds": 4.0,
+            "text": "I am pregnant and I feel weak all the time.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 16.0,
+            "text": "Your blood count is low. Take ferrous sulfate, 200 mg, once daily, and folic acid, 5 mg, once daily.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 16.5,
+            "endSeconds": 18.0,
+            "text": "When is my next visit?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 18.5,
+            "endSeconds": 28.0,
+            "text": "Return in four weeks. Return early for shortness of breath, vaginal bleeding, or severe headache.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Ferrous sulfate",
+            "Folic acid"
+          ],
+          "dose": [
+            "200 mg",
+            "5 mg"
+          ],
+          "frequency": [
+            "once daily"
+          ],
+          "follow_up": [
+            "return in four weeks"
+          ],
+          "warning_signs": [
+            "shortness of breath",
+            "vaginal bleeding",
+            "severe headache"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-006",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Asthma review",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "My chest feels tight when I walk fast at night.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 12.5,
+            "text": "Use your salbutamol inhaler, two puffs, when needed.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 13.0,
+            "endSeconds": 14.5,
+            "text": "What should I watch for?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 15.0,
+            "endSeconds": 24.0,
+            "text": "Return in one week if symptoms continue. Go to hospital for difficulty breathing, blue lips, or chest tightness.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Salbutamol inhaler"
+          ],
+          "dose": [
+            "two puffs"
+          ],
+          "frequency": [
+            "when needed"
+          ],
+          "follow_up": [
+            "return in one week if symptoms continue"
+          ],
+          "warning_signs": [
+            "difficulty breathing",
+            "blue lips",
+            "chest tightness"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-007",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Peptic ulcer symptoms",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "My upper stomach burns at night before food.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 14.0,
+            "text": "Take omeprazole, 20 mg, once daily before breakfast.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 14.5,
+            "endSeconds": 16.0,
+            "text": "And if it gets worse?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 16.5,
+            "endSeconds": 26.0,
+            "text": "Return in two weeks. Come sooner with vomiting blood, black stool, or severe abdominal pain.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Omeprazole"
+          ],
+          "dose": [
+            "20 mg"
+          ],
+          "frequency": [
+            "once daily before breakfast"
+          ],
+          "follow_up": [
+            "return in two weeks"
+          ],
+          "warning_signs": [
+            "vomiting blood",
+            "black stool",
+            "severe abdominal pain"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-008",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Suspected typhoid fever",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 1.0,
+            "endSeconds": 4.5,
+            "text": "I have had fever for four days and my stomach hurts.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 5.0,
+            "endSeconds": 15.0,
+            "text": "We will treat for typhoid. Take ciprofloxacin, 500 mg, twice daily for seven days.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 15.5,
+            "endSeconds": 17.0,
+            "text": "When should I review?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 17.5,
+            "endSeconds": 27.0,
+            "text": "Return in one week. Come early for persistent high fever, severe abdominal pain, or confusion.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Ciprofloxacin"
+          ],
+          "dose": [
+            "500 mg"
+          ],
+          "frequency": [
+            "twice daily"
+          ],
+          "follow_up": [
+            "return in one week"
+          ],
+          "warning_signs": [
+            "persistent high fever",
+            "severe abdominal pain",
+            "confusion"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-009",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Community-acquired pneumonia",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "I am coughing and my chest hurts when I breathe deeply.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 14.5,
+            "text": "This may be pneumonia. Take amoxicillin, 500 mg, three times daily for five days.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 15.0,
+            "endSeconds": 16.5,
+            "text": "What danger signs should I watch?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 17.0,
+            "endSeconds": 27.0,
+            "text": "Return in two days if not better. Seek care for fast breathing, chest pain, or confusion.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Amoxicillin"
+          ],
+          "dose": [
+            "500 mg"
+          ],
+          "frequency": [
+            "three times daily"
+          ],
+          "follow_up": [
+            "return in two days if not better"
+          ],
+          "warning_signs": [
+            "fast breathing",
+            "chest pain",
+            "confusion"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-010",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Vaginal candidiasis",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 1.0,
+            "endSeconds": 4.0,
+            "text": "I have itching and thick white discharge.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 12.0,
+            "text": "Take fluconazole, 150 mg, as a single dose.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 12.5,
+            "endSeconds": 14.0,
+            "text": "And if it remains?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 14.5,
+            "endSeconds": 23.0,
+            "text": "Return in one week if discharge persists. Come earlier for fever, pelvic pain, or blood in urine.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Fluconazole"
+          ],
+          "dose": [
+            "150 mg"
+          ],
+          "frequency": [
+            "single dose"
+          ],
+          "follow_up": [
+            "return in one week if discharge persists"
+          ],
+          "warning_signs": [
+            "fever",
+            "pelvic pain",
+            "blood in urine"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-011",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Allergic rhinitis",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "My nose runs and my eyes itch around dust.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 12.0,
+            "text": "Take loratadine, 10 mg, once daily.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 12.5,
+            "endSeconds": 14.0,
+            "text": "Should I come back if it continues?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 14.5,
+            "endSeconds": 23.0,
+            "text": "Return in two weeks if not controlled. Seek help for wheezing, facial swelling, or difficulty breathing.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Loratadine"
+          ],
+          "dose": [
+            "10 mg"
+          ],
+          "frequency": [
+            "once daily"
+          ],
+          "follow_up": [
+            "return in two weeks if not controlled"
+          ],
+          "warning_signs": [
+            "wheezing",
+            "facial swelling",
+            "difficulty breathing"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-012",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Hypertension with corrected dose",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 3.5,
+            "text": "I have headaches in the morning.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.0,
+            "endSeconds": 10.0,
+            "text": "Start amlodipine, 10 mg, once daily.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 10.5,
+            "endSeconds": 12.0,
+            "text": "Is that the right dose for me?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 12.5,
+            "endSeconds": 22.0,
+            "text": "Sorry, I meant 5 mg once daily. Use 5 mg, not 10 mg. Return in two weeks, and come back for dizziness or chest pain.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Amlodipine"
+          ],
+          "dose": [
+            "5 mg"
+          ],
+          "frequency": [
+            "once daily"
+          ],
+          "follow_up": [
+            "return in two weeks"
+          ],
+          "warning_signs": [
+            "dizziness",
+            "chest pain"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-013",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG-pcm",
+        "scenario": "Blood pressure in Pidgin English",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "Doctor, my head dey pain me and my body weak.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 13.0,
+            "text": "Your BP high. Di medicine na amlodipine, 5 mg. Make you take am once every morning.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 13.5,
+            "endSeconds": 15.0,
+            "text": "When I go come back?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 15.5,
+            "endSeconds": 25.0,
+            "text": "Come back in two weeks. If you feel dizziness or chest pain, come back sharp sharp.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Amlodipine"
+          ],
+          "dose": [
+            "5 mg"
+          ],
+          "frequency": [
+            "once every morning"
+          ],
+          "follow_up": [
+            "come back in two weeks"
+          ],
+          "warning_signs": [
+            "dizziness",
+            "chest pain"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-014",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Brand-name antihypertensive",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "I have been using the medicine my neighbour gave me.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 13.0,
+            "text": "Use Norvasc, 5 mg, once daily.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 13.5,
+            "endSeconds": 15.0,
+            "text": "Do I need to return?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 15.5,
+            "endSeconds": 24.0,
+            "text": "Return in two weeks. Come back if you have dizziness, chest pain, or swelling of the legs.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Norvasc"
+          ],
+          "dose": [
+            "5 mg"
+          ],
+          "frequency": [
+            "once daily"
+          ],
+          "follow_up": [
+            "return in two weeks"
+          ],
+          "warning_signs": [
+            "dizziness",
+            "chest pain",
+            "swelling of the legs"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-015",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Similar medicine names",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 1.0,
+            "endSeconds": 4.0,
+            "text": "I take medicine for sugar and for my blood pressure.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 15.0,
+            "text": "Continue metformin, 500 mg, twice daily, and start metoprolol, 50 mg, once daily.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 15.5,
+            "endSeconds": 17.0,
+            "text": "Those names sound alike.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 17.5,
+            "endSeconds": 28.0,
+            "text": "Yes, check the pack carefully. Return in two weeks, and report dizziness or slow pulse.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Metformin",
+            "Metoprolol"
+          ],
+          "dose": [
+            "500 mg",
+            "50 mg"
+          ],
+          "frequency": [
+            "twice daily",
+            "once daily"
+          ],
+          "follow_up": [
+            "return in two weeks"
+          ],
+          "warning_signs": [
+            "dizziness",
+            "slow pulse"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-016",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Three long-term medicines",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "I have blood pressure and my cholesterol is high.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 18.0,
+            "text": "Take amlodipine, 5 mg, once daily, atorvastatin, 20 mg, once at night, and aspirin, 75 mg, once daily.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 18.5,
+            "endSeconds": 20.0,
+            "text": "Any warning signs?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 20.5,
+            "endSeconds": 31.0,
+            "text": "Return in one month. Report muscle pain, black stool, or swelling of the legs.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Amlodipine",
+            "Atorvastatin",
+            "Aspirin"
+          ],
+          "dose": [
+            "5 mg",
+            "20 mg",
+            "75 mg"
+          ],
+          "frequency": [
+            "once daily",
+            "once at night"
+          ],
+          "follow_up": [
+            "return in one month"
+          ],
+          "warning_signs": [
+            "muscle pain",
+            "black stool",
+            "swelling of the legs"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-017",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Viral upper respiratory infection with no medicine",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "I have a runny nose and mild cough for two days.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 13.0,
+            "text": "This is a viral cold. No medicine is needed; drink plenty of fluids and rest.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 13.5,
+            "endSeconds": 15.0,
+            "text": "What if I get worse?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 15.5,
+            "endSeconds": 24.0,
+            "text": "Return if fever persists after three days. Come sooner for difficulty breathing or persistent high fever.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [],
+          "dose": [],
+          "frequency": [],
+          "follow_up": [
+            "return if fever persists after three days"
+          ],
+          "warning_signs": [
+            "difficulty breathing",
+            "persistent high fever"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-018",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Eczema with no warning signs mentioned",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "My skin is dry and itchy on my arms.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 14.0,
+            "text": "Use hydrocortisone cream, 1%, twice daily on the rash.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 14.5,
+            "endSeconds": 16.0,
+            "text": "When should I come back?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 16.5,
+            "endSeconds": 24.0,
+            "text": "Return in one week if rash does not settle. Do not use it on your face.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Hydrocortisone cream"
+          ],
+          "dose": [
+            "1%"
+          ],
+          "frequency": [
+            "twice daily"
+          ],
+          "follow_up": [
+            "return in one week if rash does not settle"
+          ],
+          "warning_signs": []
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-019",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Fungal skin patch with no follow-up",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "I have a round itchy patch on my leg.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 14.0,
+            "text": "Apply clotrimazole cream, 1%, twice daily to the patch.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 14.5,
+            "endSeconds": 16.0,
+            "text": "Is it serious?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 16.5,
+            "endSeconds": 26.0,
+            "text": "Watch for spreading redness, fever, or pus, and come immediately if those happen.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Clotrimazole cream"
+          ],
+          "dose": [
+            "1%"
+          ],
+          "frequency": [
+            "twice daily"
+          ],
+          "follow_up": [],
+          "warning_signs": [
+            "spreading redness",
+            "fever",
+            "pus"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-020",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Malaria with tablet count",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 1.0,
+            "endSeconds": 4.0,
+            "text": "I have fever and chills since last night.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 15.0,
+            "text": "Take artemether-lumefantrine, four tablets, twice daily for three days.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 15.5,
+            "endSeconds": 17.0,
+            "text": "When should I return?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 17.5,
+            "endSeconds": 27.0,
+            "text": "Return in three days. Come sooner for severe headache, yellow eyes, or difficulty breathing.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Artemether-lumefantrine"
+          ],
+          "dose": [
+            "four tablets"
+          ],
+          "frequency": [
+            "twice daily"
+          ],
+          "follow_up": [
+            "return in three days"
+          ],
+          "warning_signs": [
+            "severe headache",
+            "yellow eyes",
+            "difficulty breathing"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-021",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Night-time cough",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "I have a dry cough that wakes me at night.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 13.0,
+            "text": "Take chlorpheniramine, 4 mg, once at night.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 13.5,
+            "endSeconds": 15.0,
+            "text": "When should I come back?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 15.5,
+            "endSeconds": 24.0,
+            "text": "Return in one week if cough continues. Seek care for difficulty breathing or chest pain.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Chlorpheniramine"
+          ],
+          "dose": [
+            "4 mg"
+          ],
+          "frequency": [
+            "once at night"
+          ],
+          "follow_up": [
+            "return in one week if cough continues"
+          ],
+          "warning_signs": [
+            "difficulty breathing",
+            "chest pain"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-022",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Acute low back pain",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "I lifted a bucket and my back is paining me.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 14.0,
+            "text": "Take ibuprofen, 400 mg, three times daily after food.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 14.5,
+            "endSeconds": 16.0,
+            "text": "What if it does not improve?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 16.5,
+            "endSeconds": 27.0,
+            "text": "Return in one week. Come early for black stool, severe stomach pain, or vomiting blood.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Ibuprofen"
+          ],
+          "dose": [
+            "400 mg"
+          ],
+          "frequency": [
+            "three times daily"
+          ],
+          "follow_up": [
+            "return in one week"
+          ],
+          "warning_signs": [
+            "black stool",
+            "severe stomach pain",
+            "vomiting blood"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-023",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Intestinal worms",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "I pass worms and my stomach is bloated.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 13.0,
+            "text": "Take albendazole, 400 mg, as a single dose.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 13.5,
+            "endSeconds": 15.0,
+            "text": "Do I need to return?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 15.5,
+            "endSeconds": 25.0,
+            "text": "Return in two weeks if symptoms continue. Come earlier for severe abdominal pain, vomiting, or blood in stool.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Albendazole"
+          ],
+          "dose": [
+            "400 mg"
+          ],
+          "frequency": [
+            "single dose"
+          ],
+          "follow_up": [
+            "return in two weeks if symptoms continue"
+          ],
+          "warning_signs": [
+            "severe abdominal pain",
+            "vomiting",
+            "blood in stool"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-024",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Painful periods",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "My period pain is very strong for two days.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 14.0,
+            "text": "Take ibuprofen, 400 mg, three times daily with food.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 14.5,
+            "endSeconds": 16.0,
+            "text": "What should make me worry?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 16.5,
+            "endSeconds": 26.0,
+            "text": "Return in one week if pain continues. Come immediately for heavy bleeding, severe abdominal pain, or fainting.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Ibuprofen"
+          ],
+          "dose": [
+            "400 mg"
+          ],
+          "frequency": [
+            "three times daily"
+          ],
+          "follow_up": [
+            "return in one week if pain continues"
+          ],
+          "warning_signs": [
+            "heavy bleeding",
+            "severe abdominal pain",
+            "fainting"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-025",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Skin wound infection",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "The cut on my leg is red and hot.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 15.0,
+            "text": "Take cloxacillin, 500 mg, four times daily and keep it clean.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 15.5,
+            "endSeconds": 17.0,
+            "text": "When should I come back?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 17.5,
+            "endSeconds": 27.0,
+            "text": "Return in two days if redness spreads. Come early for fever, spreading redness, or pus.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Cloxacillin"
+          ],
+          "dose": [
+            "500 mg"
+          ],
+          "frequency": [
+            "four times daily"
+          ],
+          "follow_up": [
+            "return in two days if redness spreads"
+          ],
+          "warning_signs": [
+            "fever",
+            "spreading redness",
+            "pus"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-026",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Ringworm",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "This ring on my shoulder is spreading.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 14.0,
+            "text": "Apply terbinafine cream, 1%, once daily to the ring.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 14.5,
+            "endSeconds": 16.0,
+            "text": "How long before I return?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 16.5,
+            "endSeconds": 26.0,
+            "text": "Return in two weeks. Come sooner for spreading rash, fever, or pus.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Terbinafine cream"
+          ],
+          "dose": [
+            "1%"
+          ],
+          "frequency": [
+            "once daily"
+          ],
+          "follow_up": [
+            "return in two weeks"
+          ],
+          "warning_signs": [
+            "spreading rash",
+            "fever",
+            "pus"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-027",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Bacterial eye infection",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "My eye is red and has yellow discharge.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 15.0,
+            "text": "Use chloramphenicol eye drops, 0.5%, four times daily for five days.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 15.5,
+            "endSeconds": 17.0,
+            "text": "When should I review?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 17.5,
+            "endSeconds": 28.0,
+            "text": "Return in three days if not better. Seek help for eye pain, blurred vision, or light sensitivity.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Chloramphenicol eye drops"
+          ],
+          "dose": [
+            "0.5%"
+          ],
+          "frequency": [
+            "four times daily"
+          ],
+          "follow_up": [
+            "return in three days if not better"
+          ],
+          "warning_signs": [
+            "eye pain",
+            "blurred vision",
+            "light sensitivity"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-028",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Constipation",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "I have not passed stool for four days.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 13.0,
+            "text": "Take lactulose, 15 ml, once daily and drink water.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 13.5,
+            "endSeconds": 15.0,
+            "text": "What if it does not work?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 15.5,
+            "endSeconds": 25.0,
+            "text": "Return in one week. Come earlier for blood in stool, severe abdominal pain, or vomiting.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Lactulose"
+          ],
+          "dose": [
+            "15 ml"
+          ],
+          "frequency": [
+            "once daily"
+          ],
+          "follow_up": [
+            "return in one week"
+          ],
+          "warning_signs": [
+            "blood in stool",
+            "severe abdominal pain",
+            "vomiting"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-029",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG-pcm",
+        "scenario": "Malaria in Pidgin English",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "My body hot and my head dey bang me.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 15.0,
+            "text": "Na malaria. Take artemether-lumefantrine, 20/120 mg, twice daily.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 15.5,
+            "endSeconds": 17.0,
+            "text": "When I go come back?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 17.5,
+            "endSeconds": 29.0,
+            "text": "Come back in three days if fever no stop. If yellow eyes, severe headache, or difficulty breathing start, come sharp sharp.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Artemether-lumefantrine"
+          ],
+          "dose": [
+            "20/120 mg"
+          ],
+          "frequency": [
+            "twice daily"
+          ],
+          "follow_up": [
+            "come back in three days if fever no stop"
+          ],
+          "warning_signs": [
+            "yellow eyes",
+            "severe headache",
+            "difficulty breathing"
+          ]
+        }
+      }
+    },
+    {
+      "case_id": "nfr025-030",
+      "billing_units": 1.0,
+      "input": {
+        "language": "en-NG",
+        "scenario": "Allergic skin reaction",
+        "transcript": [
+          {
+            "speaker": "patient",
+            "startSeconds": 0.5,
+            "endSeconds": 4.0,
+            "text": "I have itchy bumps after eating groundnut.",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 4.5,
+            "endSeconds": 13.0,
+            "text": "Take cetirizine, 10 mg, once daily.",
+            "confidence": 0.94,
+            "unclear": false
+          },
+          {
+            "speaker": "patient",
+            "startSeconds": 13.5,
+            "endSeconds": 15.0,
+            "text": "What if my face swells?",
+            "confidence": 0.92,
+            "unclear": false
+          },
+          {
+            "speaker": "clinician",
+            "startSeconds": 15.5,
+            "endSeconds": 25.0,
+            "text": "Return in two weeks if itching continues. Go to hospital for swelling of the lips, difficulty breathing, or fainting.",
+            "confidence": 0.94,
+            "unclear": false
+          }
+        ]
+      },
+      "expected": {
+        "fields": {
+          "medicine": [
+            "Cetirizine"
+          ],
+          "dose": [
+            "10 mg"
+          ],
+          "frequency": [
+            "once daily"
+          ],
+          "follow_up": [
+            "return in two weeks if itching continues"
+          ],
+          "warning_signs": [
+            "swelling of the lips",
+            "difficulty breathing",
+            "fainting"
+          ]
+        }
+      }
+    }
+  ]
+}
