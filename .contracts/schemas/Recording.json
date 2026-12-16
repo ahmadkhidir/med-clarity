@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/recording.schema.json",
   "title": "Recording",
-  "description": "Personal data: the consultation audio object and its processing state.",
+  "description": "Personal data: one consultation's current recording attempt and its processing state. A consultation holds at most one Recording; a rejected Recording is replaced by a retake or another upload, and the rejected audio is deleted.",
   "type": "object",
   "properties": {
     "id": {
@@ -49,7 +49,7 @@
         "transcribed",
         "deleted"
       ],
-      "description": "Current state of the recording."
+      "description": "Current state of the recording. An accepted recording becomes transcribed when segments are stored, or is marked rejected with reason no_speech when transcription finds no usable speech; a rejected recording can be replaced."
     },
     "rejectionReason": {
       "type": [
@@ -64,7 +64,7 @@
         "upload_failed",
         null
       ],
-      "description": "Why the recording has status rejected, or null. Content validation failures create a rejected Recording with the matching reason; transport or schema failures are rejected before a Recording is created."
+      "description": "Why the recording has status rejected, or null. Content validation failures and a transcription that finds no usable speech create a rejected Recording with the matching reason; transport or schema failures are rejected before a Recording is created. A rejected recording is not retryable for transcription."
     },
     "uploadedAt": {
       "type": "string",
@@ -74,7 +74,7 @@
     "expiresAt": {
       "type": "string",
       "format": "date-time",
-      "description": "When the audio object is deleted, 24 hours after the transcript is written."
+      "description": "When the audio object is deleted: 24 hours after the transcript is written, 24 hours after upload when transcription failed at the provider, or at rejection for a rejected recording."
     }
   },
   "required": [

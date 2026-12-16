@@ -19,7 +19,7 @@
         "failed",
         "deleted"
       ],
-      "description": "Current stage of the consultation."
+      "description": "Current stage of the consultation. `recording` also covers a rejected or no-usable-speech recording while a replacement is awaited; `failed` is a processing failure that can be retried."
     },
     "createdAt": {
       "type": "string",
@@ -42,7 +42,7 @@
     "retentionExpiresAt": {
       "type": "string",
       "format": "date-time",
-      "description": "When the transcript, explanation, messages, medicine check fields, and access links are deleted, 14 days after recording."
+      "description": "When the transcript, explanation, messages, medicine check fields, and access links are deleted, 14 days after the most recent accepted recording; accepting a replacement recording after a rejection starts the period again."
     }
   },
   "required": [
