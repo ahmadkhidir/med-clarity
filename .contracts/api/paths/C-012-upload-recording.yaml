@@ -1,6 +1,6 @@
 post:
   x-contract-id: C-012
-  x-contract-status: frozen
+  x-contract-status: frozen-revision-1
   x-contract-entities: [Recording, Consultation]
   operationId: uploadRecording
   summary: Upload a consultation audio recording.
@@ -11,9 +11,19 @@ post:
     and moves the `Consultation` to processing when accepted. Content validation failures
     (speech check failure, duration over ten minutes, unsupported format detected in content)
     return `201` with a `Recording` whose `status` is `rejected` and whose `rejectionReason`
-    records why. Transport or schema failures (size over 25 MB, rejected media type, missing or
+    records why; a rejected recording's audio is deleted and its `expiresAt` is the rejection
+    time. Transport or schema failures (size over 25 MB, rejected media type, missing or
     invalid fields) return `413`, `415`, or `422` without creating a `Recording` (FEAT-002,
     FEAT-003).
+
+    A consultation keeps at most one Recording. When the consultation's current `Recording` has
+    status `rejected` (including a recording rejected with reason `no_speech` when transcription
+    finds no usable speech), a retake or another upload replaces that rejected `Recording` and
+    deletes its audio on the same consultation, reusing the same consent record and signed link
+    with no new consent capture and no new consultation; when the replacement is accepted, the
+    `Consultation` moves to processing and its 14-day retention restarts from the new accepted
+    recording. When a usable recording already exists (processing, transcribed, or a provider
+    failure with retained audio awaiting retry), a further upload is refused with `409`.
   tags: [recording]
   security:
     - signedLink: []
@@ -80,7 +90,7 @@ post:
     '404':
       $ref: '../openapi.yaml#/components/responses/NotFound'
     '409':
-      description: A recording already exists for this consultation or the consultation is not in a recordable state.
+      description: A usable recording already exists for this consultation (processing, transcribed, or awaiting transcription retry), or the consultation is not in a recordable state. Only a rejected Recording may be replaced.
       content:
         application/json:
           schema:

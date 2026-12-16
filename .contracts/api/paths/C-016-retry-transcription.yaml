@@ -1,14 +1,21 @@
 post:
   x-contract-id: C-016
-  x-contract-status: frozen
+  x-contract-status: frozen-revision-1
   x-contract-entities: [Consultation, Recording, TranscriptSegment]
   operationId: retryTranscription
   summary: Retry transcription for a failed recording.
   description: |
-    Re-queues transcription for a consultation whose recording is still kept (within 24 hours)
-    after a provider failure, returning the `Consultation` in processing status. Recording audio
-    is kept for retry for 24 hours; after that the request is rejected (NFR degradation table,
-    FEAT-003 fallback).
+    Re-queues transcription for a consultation whose recording failed at the provider while its
+    audio is still retained (within 24 hours of upload), returning the `Consultation` in
+    processing status. Retry is allowed only in that provider-failure state. Recording audio is
+    kept for retry for 24 hours; after that the request is refused with `409` (NFR degradation
+    table, FEAT-003 fallback).
+
+    Retry is refused with `409` when transcription found no usable speech: the Recording is
+    rejected with reason `no_speech`, its audio is deleted, no transcript exists, and the patient
+    must retake or upload a replacement recording on the same consultation via C-012 instead of
+    retrying transcription. Retry is likewise refused for any rejected Recording and while
+    transcription is already processing or complete.
   tags: [transcript]
   security:
     - signedLink: []
@@ -28,7 +35,11 @@ post:
     '404':
       $ref: '../openapi.yaml#/components/responses/NotFound'
     '409':
-      description: Transcription is not in a retryable failed state or the audio is no longer kept.
+      description: |
+        Transcription is not in a retryable provider-failure state or the audio is no longer kept.
+        Refused after no usable speech or any rejected Recording, when transcription is already
+        processing or complete, or once the 24-hour audio retention has expired; the patient is
+        offered a replacement recording instead.
       content:
         application/json:
           schema:

@@ -1,13 +1,24 @@
 get:
   x-contract-id: C-015
-  x-contract-status: frozen
+  x-contract-status: frozen-revision-1
   x-contract-entities: [TranscriptSegment]
   operationId: getTranscript
   summary: Read the speaker-labelled transcript.
   description: |
     Returns the consultation transcript segments ordered by `startSeconds` ascending. Each segment
-    carries its speaker, timestamps, text, confidence, and `unclear` marker; lines below the
-    confidence threshold are marked `unclear` rather than filled in (FEAT-003).
+    carries its speaker, timestamps, text, confidence, and `unclear` marker. A segment is marked
+    `unclear` when its confidence is strictly below 0.70 or when speakers overlap; an overlapping
+    segment has speaker `unclear` regardless of confidence. `text` holds the recognizer's raw
+    words without correction or filling in, or an empty string when no words were recognized,
+    and unclear segments are never treated as confirmed (FEAT-003).
+
+    When transcription found no usable speech, the Recording is rejected with reason
+    `no_speech`, no transcript exists, and the request returns `409` with no transcript and
+    `retryable: false`: the patient is offered a replacement recording instead of a retry.
+    While transcription is still pending or has failed at the provider with audio retained for
+    up to 24 hours, the request returns `409` with `retryable` indicating whether transcription
+    may be retried via C-016; a `409` caused by provider failure is retryable, one caused by no
+    usable speech is not.
   tags: [transcript]
   security:
     - signedLink: []
@@ -35,7 +46,10 @@ get:
     '404':
       $ref: '../openapi.yaml#/components/responses/NotFound'
     '409':
-      description: Transcript is not ready yet, or transcription failed and requires retry (retryable true).
+      description: |
+        Transcript is not ready yet, transcription failed at the provider while audio is retained
+        (retryable true), or transcription found no usable speech so no transcript exists
+        (retryable false; a replacement recording is required).
       content:
         application/json:
           schema:
