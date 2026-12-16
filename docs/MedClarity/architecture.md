@@ -50,8 +50,8 @@ The browser records audio and renders the conversation. A single backend deploya
 
 **Responsibility:** Group the transcript into the five-section visit summary with source segments.
 **Provides:** A structured summary of the condition as stated, tests, medicines, follow-up, and warning signs.
-**Consumes:** Transcript from the session store, the language model provider, and the session store as the write target for the summary.
-**Platform Notes:** Schema-validated output; low-confidence segments are excluded from medicine doses.
+**Consumes:** Transcript from the session store, the medicine reference service, the language model provider, and the session store as the write target for the summary.
+**Platform Notes:** Schema-validated output; bounded automatic retries with exponential backoff on timeout, rate limit, provider unavailable, refusal, and malformed or schema-invalid output; no partial summary is stored or published; exhausted retries fail the VisitSummary and Consultation and dead-letter the job; a patient-triggered retry reuses the stored transcript without a new recording or consent while the signed link is valid, the consultation is not deleted or revoked, and the transcript is within 14-day retention; medicine names are matched against the reference; low-confidence or overlapping segments are excluded from medicine doses; an unmatched or unclear medicine entry is excluded from the explanation; a transcript with no clinician instructions yields a ready empty summary.
 
 ### Component: Explanation service
 
@@ -151,7 +151,7 @@ The API gateway and model-call services scale horizontally behind the gateway. T
 
 Authentication uses signed consultation links and a consent gate, with no patient accounts or passwords. The browser generates and stores an opaque browser session key in `Preference.sessionKey` on first visit and sends it in the `X-Session-Key` header for session-scoped operations (preferences, history, and starting a consultation). The server binds preferences and consultations created by that browser session to the key, while consultation content still requires the signed consultation link scoped to that one consultation. Admin access uses SSO with MFA on the hosting console. Authorization is scoped to one consultation per link.
 
-Jobs carry idempotency keys. Provider calls retry with exponential backoff, failed transcriptions land in a dead-letter queue, and the client offers a retry. Partial results are labelled rather than shown as complete.
+Jobs carry idempotency keys. Model-backed provider calls retry with bounded exponential backoff; failed transcriptions and visit extractions land in a dead-letter queue, and the client offers a retry. No partial extraction result is stored or published, and the visit summary and explanation show a retry control when extraction fails. Incomplete results are labelled rather than shown as complete.
 
 Logs carry a correlation ID across the client and services. Audio, transcript, photo, and explanation text never enter application logs. Uptime, job depth, and model cost are monitored on one dashboard.
 
@@ -240,6 +240,7 @@ C4Container
     Rel(asr, session, "Writes transcript segments", "SQL")
     Rel(asr, asr_provider, "Sends audio", "HTTPS")
     Rel(extract, llm_provider, "Sends transcript", "HTTPS")
+    Rel(extract, rx, "Looks up medicine", "HTTPS")
     Rel(extract, session, "Writes visit summary", "SQL")
     Rel(explain, llm_provider, "Sends evidence", "HTTPS")
     Rel(explain, session, "Writes explanation", "SQL")

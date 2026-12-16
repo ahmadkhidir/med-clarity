@@ -41,6 +41,7 @@ Availability, performance, security, privacy, accessibility, and model quality a
 | Failure | Behavior |
 |---|---|
 | Speech recognition provider | The recording is kept; the patient sees "transcript unavailable" and can retry for 24 hours. |
+| Visit extraction model | The transcript remains; the visit summary and explanation show a retry control and no summary item or explanation appears. |
 | Explanation model | The transcript and summary remain; the explanation shows a retry control and no unsupported text. |
 | Translation provider | The source-language explanation remains; the translation control shows unavailable. |
 | Audio provider | The text remains; the audio control shows unavailable and offers English audio when possible. |

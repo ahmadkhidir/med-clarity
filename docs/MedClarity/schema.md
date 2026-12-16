@@ -57,7 +57,7 @@ erDiagram
         "failed",
         "deleted"
       ],
-      "description": "Current stage of the consultation. `recording` also covers a rejected or no-usable-speech recording while a replacement is awaited; `failed` is a processing failure that can be retried."
+      "description": "Current stage of the consultation. `recording` also covers a rejected or no-usable-speech recording while a replacement is awaited; `processing` while a VisitSummary is pending; `failed` when extraction fails after bounded retries or another processing failure that can be retried; `ready` when the summary is ready and no later processing step is pending."
     },
     "createdAt": {
       "type": "string",
@@ -441,7 +441,7 @@ erDiagram
         "ready",
         "failed"
       ],
-      "description": "Extraction state."
+      "description": "Extraction state: pending while queued or running, ready when extraction completes including an empty summary with no clinician instructions, failed after bounded automatic retries are exhausted. No partial summary is stored or published."
     },
     "createdAt": {
       "type": "string",
@@ -472,7 +472,7 @@ erDiagram
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/summary-item.schema.json",
   "title": "SummaryItem",
-  "description": "Sensitive health data: one item in a visit summary section.",
+  "description": "Sensitive health data: one item in a visit summary section. `text` is item content only; patient-visible labels and notes are driven by `flags`. `genericName` is set only for a medicine item matched to a MedicineReference entry.",
   "type": "object",
   "properties": {
     "id": {
@@ -496,13 +496,36 @@ erDiagram
     },
     "text": {
       "type": "string",
-      "description": "Sensitive health data: item text.",
+      "description": "Sensitive health data: item content only; patient-visible labels and notes are driven by flags. For a medicine item matched by brand name, the text keeps the spoken brand name. A dose supported only by unclear segments is omitted.",
       "maxLength": 2000
     },
     "position": {
       "type": "integer",
       "minimum": 0,
       "description": "Order inside the section."
+    },
+    "flags": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "unconfirmed_dose",
+          "corrected_instruction",
+          "result_not_in_visit",
+          "similar_medicine_name",
+          "unverified_medicine"
+        ]
+      },
+      "uniqueItems": true,
+      "description": "Patient-visible states for this item; empty when none apply. Multiple flags may apply to one item."
+    },
+    "genericName": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Generic medicine name from the uniquely matched MedicineReference entry, set only for a medicine item matched to a reference entry, or null.",
+      "maxLength": 200
     },
     "createdAt": {
       "type": "string",
@@ -516,6 +539,8 @@ erDiagram
     "section",
     "text",
     "position",
+    "flags",
+    "genericName",
     "createdAt"
   ],
   "additionalProperties": false
@@ -529,7 +554,7 @@ erDiagram
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/summary-source.schema.json",
   "title": "SummarySource",
-  "description": "Sensitive health data: the transcript segment that supports one summary item.",
+  "description": "Sensitive health data: the transcript segment that supports one summary item; reference citations belong to ExplanationCitation and MessageCitation, not summary sources.",
   "type": "object",
   "properties": {
     "id": {
