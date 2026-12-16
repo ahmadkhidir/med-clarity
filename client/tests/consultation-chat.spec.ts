@@ -190,6 +190,8 @@ interface ChatMockOptions {
   retry?: () => Reply;
   summary?: () => Reply;
   retrySummary?: () => Reply;
+  explanation?: () => Reply;
+  retryExplanation?: () => Reply;
   deleteConsultation?: () => Reply;
   audio?: () => Reply;
 }
@@ -197,6 +199,7 @@ interface ChatMockOptions {
 interface RecordedCall {
   method: string;
   path: string;
+  search: string;
   headers: Record<string, string>;
 }
 
@@ -212,6 +215,17 @@ async function mockChatApi(page: Page, options: ChatMockOptions = {}) {
     sequence([json(200, { summary: visitSummary(), items: [] })]);
   const retrySummaryReply =
     options.retrySummary ??
+    sequence([json(202, consultation({ status: 'processing' }))]);
+  const explanationReply =
+    options.explanation ??
+    sequence([
+      json(
+        409,
+        errorEnvelope('explanation_pending', 'Explanation is still generating.', false),
+      ),
+    ]);
+  const retryExplanationReply =
+    options.retryExplanation ??
     sequence([json(202, consultation({ status: 'processing' }))]);
   const deleteReply =
     options.deleteConsultation ?? sequence([json(200, consultation({ status: 'deleted' }))]);
@@ -240,6 +254,7 @@ async function mockChatApi(page: Page, options: ChatMockOptions = {}) {
     calls.push({
       method: request.method(),
       path: url.pathname,
+      search: url.search,
       headers: request.headers(),
     });
 
@@ -317,6 +332,20 @@ async function mockChatApi(page: Page, options: ChatMockOptions = {}) {
       request.method() === 'POST'
     ) {
       await fulfill(retrySummaryReply());
+      return;
+    }
+    if (
+      url.pathname === `/consultations/${CONSULTATION_ID}/explanation` &&
+      request.method() === 'GET'
+    ) {
+      await fulfill(explanationReply());
+      return;
+    }
+    if (
+      url.pathname === `/consultations/${CONSULTATION_ID}/explanation/retry` &&
+      request.method() === 'POST'
+    ) {
+      await fulfill(retryExplanationReply());
       return;
     }
     if (
@@ -1124,3 +1153,505 @@ test.describe('Consultation Chat offline and deletion follow-ups (C-007)', () =>
     await expectNoHorizontalOverflow(page);
   });
 });
+
+function explanationRecord(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'explanation-playwright',
+    consultationId: CONSULTATION_ID,
+    language: 'en-NG',
+    status: 'ready',
+    createdAt: '2026-12-14T10:07:00Z',
+    updatedAt: '2026-12-14T10:07:30Z',
+    ...overrides,
+  };
+}
+
+function explanationCitation(
+  id: string,
+  statementId: string,
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    id,
+    statementId,
+    segmentId: 'seg-1',
+    medicineReferenceId: null,
+    referenceField: null,
+    quote: 'Take one tablet after breakfast.',
+    quoteTranslation: null,
+    quoteLanguage: 'en-NG',
+    createdAt: '2026-12-14T10:07:30Z',
+    quoteStartSeconds: 42,
+    ...overrides,
+  };
+}
+
+function referenceCitation(
+  id: string,
+  statementId: string,
+  overrides: Record<string, unknown> = {},
+) {
+  return explanationCitation(id, statementId, {
+    segmentId: null,
+    medicineReferenceId: 'ref-1',
+    referenceField: 'warnings',
+    quote: 'Take with food.',
+    quoteLanguage: null,
+    quoteStartSeconds: null,
+    ...overrides,
+  });
+}
+
+function explanationStatement(
+  id: string,
+  section: string,
+  position: number,
+  text: string,
+  citations: Array<Record<string, unknown>>,
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    id,
+    explanationId: 'explanation-playwright',
+    section,
+    text,
+    position,
+    createdAt: '2026-12-14T10:07:30Z',
+    citations,
+    ...overrides,
+  };
+}
+
+function standardExplanationStatements() {
+  return [
+    explanationStatement(
+      'statement-condition',
+      'condition',
+      0,
+      'Your blood pressure is higher than normal today.',
+      [explanationCitation('citation-condition', 'statement-condition')],
+    ),
+    explanationStatement(
+      'statement-medicine',
+      'medicines',
+      0,
+      'Norvasc (generic: Amlodipine) - take one tablet after breakfast.',
+      [
+        explanationCitation('citation-medicine-transcript', 'statement-medicine'),
+        referenceCitation('citation-medicine-reference', 'statement-medicine'),
+      ],
+    ),
+    explanationStatement(
+      'statement-warning',
+      'warning_signs',
+      0,
+      'Return right away if you feel dizzy or have chest pain.',
+      [explanationCitation('citation-warning', 'statement-warning')],
+    ),
+  ];
+}
+
+function explanationResponse(statements = standardExplanationStatements()) {
+  return { explanation: explanationRecord(), statements };
+}
+
+async function expectExplanationState(page: Page, state: string, timeout?: number) {
+  await expect(page.locator('main')).toHaveAttribute('data-explanation-state', state, {
+    timeout,
+  });
+}
+
+test.describe('Consultation Chat grounded explanation states (FEAT-005, C-018, C-020)', () => {
+  test('keeps the pending notice above the summary, then replaces it with ordered sections, citations, and empty-section copy', async ({
+    page,
+  }) => {
+    await seedFlow(page);
+    const api = await mockChatApi(page, {
+      summary: () => json(200, { summary: visitSummary(), items: richSummaryItems() }),
+      explanation: sequence([
+        json(
+          409,
+          errorEnvelope('explanation_pending', 'Explanation is still generating.', false),
+        ),
+        json(200, explanationResponse()),
+      ]),
+    });
+
+    await page.goto(CHAT_ROUTE);
+    await expectState(page, 'visit_summary');
+    await expectExplanationState(page, 'pending');
+    await expect(page.getByRole('heading', { name: 'Writing your explanation' })).toBeVisible();
+    await expect(
+      page.getByText('The visit summary stays below until it is ready.'),
+    ).toBeVisible();
+    await expect(page.getByText('Norvasc (generic: Amlodipine)')).toBeVisible();
+    await expect(page.locator('[data-explanation="ready"]')).toHaveCount(0);
+
+    await expectState(page, 'explanation', 6000);
+    await expect(page.getByRole('heading', { name: 'Writing your explanation' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Visit summary' })).toHaveCount(0);
+    await expect(page.getByText('Dose unconfirmed')).toHaveCount(0);
+
+    const headings = page.locator('[data-explanation="ready"] h3');
+    await expect(headings).toHaveText([
+      'Condition',
+      'Tests',
+      'Medicines',
+      'Follow-up',
+      'Warning signs',
+    ]);
+    await expect(
+      page.getByText('Your blood pressure is higher than normal today.'),
+    ).toBeVisible();
+    await expect(
+      page.getByText('Norvasc (generic: Amlodipine) - take one tablet after breakfast.'),
+    ).toBeVisible();
+    await expect(page.getByText('The visit did not cover tests.')).toBeVisible();
+    await expect(page.getByText('The visit did not cover follow-up.')).toBeVisible();
+    await expect(page.getByText('General medicine information')).toBeVisible();
+    await expect(page.getByText('Take with food.')).toBeVisible();
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Transcript' })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    const explanationCalls = api.calls.filter(
+      (call) => call.path === '/consultations/' + CONSULTATION_ID + '/explanation',
+    );
+    expect(explanationCalls.length).toBeGreaterThanOrEqual(2);
+    expect(explanationCalls[0].method).toBe('GET');
+    expect(explanationCalls[0].search).toBe('?language=en-NG');
+    expect(explanationCalls[0].headers.authorization).toBe('Bearer ' + ACCESS_TOKEN);
+    expect(explanationCalls[0].headers['x-session-key']).toBe(SESSION_KEY);
+    expect(explanationCalls[0].headers['x-correlation-id']).toBeTruthy();
+
+    const stored = await page.evaluate(() => ({
+      flow: sessionStorage.getItem('medclarity.consultationFlow'),
+      key: localStorage.getItem('medclarity.sessionKey'),
+    }));
+    expect(stored.flow).not.toContain('blood pressure');
+    expect(stored.key).toBe(SESSION_KEY);
+
+    await page.getByRole('tab', { name: 'Transcript' }).click();
+    await expectState(page, 'transcript');
+    await expect(
+      page.getByRole('button', { name: /Hear this line from 00:42/ }),
+    ).toBeVisible();
+    await page.getByRole('tab', { name: 'Explanation' }).click();
+    await expectState(page, 'explanation');
+  });
+
+  test('renders every settled explanation statement convention and leaves unsupported sections empty', async ({
+    page,
+  }) => {
+    await seedFlow(page);
+    const statements = [
+      explanationStatement(
+        'statement-test',
+        'tests',
+        0,
+        'The blood sugar test was done. The result is not in this visit.',
+        [explanationCitation('citation-test', 'statement-test')],
+      ),
+      explanationStatement(
+        'statement-unconfirmed',
+        'medicines',
+        0,
+        'Norvasc (generic: Amlodipine). The dose was not clear in this recording. Check the medicine pack or ask the clinician.',
+        [explanationCitation('citation-unconfirmed', 'statement-unconfirmed')],
+      ),
+      explanationStatement(
+        'statement-similar',
+        'medicines',
+        1,
+        'Amlodipine 5 mg. This name is similar to another medicine mentioned in this recording. Check the medicine pack or ask the clinician which one to take.',
+        [explanationCitation('citation-similar', 'statement-similar')],
+      ),
+      explanationStatement(
+        'statement-unverified',
+        'medicines',
+        2,
+        'Herbal mix. This medicine is not in the medicine reference. Check the pack or ask the clinician.',
+        [explanationCitation('citation-unverified', 'statement-unverified')],
+      ),
+      explanationStatement(
+        'statement-ambiguous',
+        'medicines',
+        3,
+        "The clinician's meaning here is unclear. Ask the clinician to explain it.",
+        [
+          explanationCitation('citation-ambiguous', 'statement-ambiguous', {
+            segmentId: 'seg-2',
+            quote: '...should I take the other one at night?',
+            quoteStartSeconds: 68,
+          }),
+        ],
+      ),
+      explanationStatement(
+        'statement-reference-dose',
+        'medicines',
+        4,
+        'Amlodipine can be taken at any time of day.',
+        [
+          referenceCitation('citation-reference-dose', 'statement-reference-dose', {
+            referenceField: 'dose',
+            quote: 'Once daily.',
+          }),
+        ],
+      ),
+      explanationStatement(
+        'statement-corrected',
+        'follow_up',
+        0,
+        'The clinician first said return in two weeks, then corrected it later to return in four weeks.',
+        [
+          explanationCitation('citation-corrected-1', 'statement-corrected'),
+          explanationCitation('citation-corrected-2', 'statement-corrected', {
+            segmentId: 'seg-1',
+            quote: 'Take one tablet after breakfast.',
+            quoteStartSeconds: 42,
+          }),
+        ],
+      ),
+      explanationStatement(
+        'statement-incomplete',
+        'warning_signs',
+        0,
+        'The recording ended before this instruction was finished. Check with the clinician before acting on it.',
+        [explanationCitation('citation-incomplete', 'statement-incomplete')],
+      ),
+    ];
+    await mockChatApi(page, {
+      summary: () => json(200, { summary: visitSummary(), items: richSummaryItems() }),
+      explanation: () => json(200, explanationResponse(statements)),
+    });
+
+    await page.goto(CHAT_ROUTE);
+    await expectState(page, 'explanation');
+    await expect(page.getByText('The visit did not cover the condition.')).toBeVisible();
+    await expect(page.getByText('No clinician instructions were found in this recording.')).toHaveCount(0);
+    await expect(page.getByText(/The result is not in this visit\./)).toBeVisible();
+    await expect(
+      page.getByText(
+        'The dose was not clear in this recording. Check the medicine pack or ask the clinician.',
+        { exact: false },
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        'This name is similar to another medicine mentioned in this recording. Check the medicine pack or ask the clinician which one to take.',
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        'This medicine is not in the medicine reference. Check the pack or ask the clinician.',
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByText("The clinician's meaning here is unclear. Ask the clinician to explain it."),
+    ).toBeVisible();
+    await expect(page.getByText('Once daily.')).toBeVisible();
+    await expect(
+      page.getByText(
+        'The clinician first said return in two weeks, then corrected it later to return in four weeks.',
+      ),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        'The recording ended before this instruction was finished. Check with the clinician before acting on it.',
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Transcript' })).toBeVisible();
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test('opens transcript and reference citation evidence with playback or general medicine labelling', async ({
+    page,
+  }) => {
+    await seedFlow(page);
+    await installFakeAudio(page);
+    const api = await mockChatApi(page, {
+      summary: () => json(200, { summary: visitSummary(), items: richSummaryItems() }),
+      explanation: () => json(200, explanationResponse()),
+    });
+
+    await page.goto(CHAT_ROUTE);
+    await expectState(page, 'explanation');
+
+    const transcriptCitation = page.locator(
+      '[data-explanation-citation="citation-medicine-transcript"]',
+    );
+    await expect(transcriptCitation).toContainText('Take one tablet after breakfast.');
+    await expect(transcriptCitation).toContainText('00:42');
+    await transcriptCitation.click();
+
+    const transcriptDialog = page.getByRole('dialog', { name: 'Source in transcript' });
+    await expect(transcriptDialog).toBeVisible();
+    await expect(transcriptDialog).toContainText('Take one tablet after breakfast.');
+    await expect(transcriptDialog).toContainText('00:42');
+    await transcriptDialog.getByRole('button', { name: 'Play segment (00:42)' }).click();
+    await expect(transcriptDialog.getByText('Playing from 00:42')).toBeVisible();
+    const audioState = await page.evaluate(() => {
+      const target = window as unknown as {
+        __chatAudios?: Array<{ currentTime: number; playCalls: number }>;
+      };
+      return target.__chatAudios?.[0];
+    });
+    expect(audioState?.currentTime).toBe(42);
+    expect(audioState?.playCalls).toBe(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    const audioCallsAfterTranscript = api.calls.filter((call) =>
+      call.path.endsWith('/recording/audio'),
+    ).length;
+    const referenceCitation = page.locator(
+      '[data-explanation-citation="citation-medicine-reference"]',
+    );
+    await expect(referenceCitation).toContainText('General medicine information');
+    await referenceCitation.click();
+    const referenceDialog = page.getByRole('dialog', {
+      name: 'General medicine information',
+    });
+    await expect(referenceDialog).toBeVisible();
+    await expect(referenceDialog).toContainText('Take with food.');
+    await expect(referenceDialog).not.toContainText('00:42');
+    await expect(referenceDialog.getByRole('button', { name: /Play segment/ })).toHaveCount(0);
+    await expect(referenceDialog.getByText(/Audio expired/)).toHaveCount(0);
+    const audioCallsAfterReference = api.calls.filter((call) =>
+      call.path.endsWith('/recording/audio'),
+    ).length;
+    expect(audioCallsAfterReference).toBe(audioCallsAfterTranscript);
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test('shows the audio-expired copy for a transcript citation while keeping quote and timestamp', async ({
+    page,
+  }) => {
+    await seedFlow(page);
+    await installFakeAudio(page);
+    await mockChatApi(page, {
+      summary: () => json(200, { summary: visitSummary(), items: richSummaryItems() }),
+      explanation: () => json(200, explanationResponse()),
+      audio: sequence([
+        json(410, errorEnvelope('recording_expired', 'Recording audio expired.', false)),
+      ]),
+    });
+
+    await page.goto(CHAT_ROUTE);
+    await expectState(page, 'explanation');
+    await page.locator('[data-explanation-citation="citation-condition"]').click();
+
+    const dialog = page.getByRole('dialog', { name: 'Source in transcript' });
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByText('Audio expired. The transcript is kept for 14 days.'),
+    ).toBeVisible();
+    await expect(dialog).toContainText('Take one tablet after breakfast.');
+    await expect(dialog).toContainText('00:42');
+    await expect(dialog.getByRole('button', { name: /Play segment/ })).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test('shows Explanation unavailable above the summary and retries through C-020 with repeated failure', async ({
+    page,
+  }) => {
+    await seedFlow(page);
+    let explanationCalls = 0;
+    const api = await mockChatApi(page, {
+      summary: () => json(200, { summary: visitSummary(), items: richSummaryItems() }),
+      explanation: () => {
+        explanationCalls += 1;
+        if (explanationCalls === 1) {
+          return json(
+            409,
+            errorEnvelope('explanation_failed', 'Explanation generation failed.', true),
+          );
+        }
+        if (explanationCalls === 2) {
+          return json(
+            409,
+            errorEnvelope('explanation_pending', 'Explanation is still generating.', false),
+          );
+        }
+        return json(
+          409,
+          errorEnvelope('explanation_failed', 'Explanation generation failed.', true),
+        );
+      },
+    });
+
+    await page.goto(CHAT_ROUTE);
+    await expectState(page, 'visit_summary');
+    await expectExplanationState(page, 'failed');
+    await expect(
+      page.getByRole('heading', { name: 'Explanation unavailable' }),
+    ).toBeVisible();
+    await expect(
+      page.getByText('The visit summary stays below. Try again to see the explanation.'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retry explanation' })).toBeEnabled();
+    await expect(page.getByText('Norvasc (generic: Amlodipine)')).toBeVisible();
+    await expect(page.getByText('Your blood pressure is higher than normal today.')).toHaveCount(0);
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Retry explanation' }).click();
+    const retryCall = api.calls.find((call) => call.path.endsWith('/explanation/retry'));
+    expect(retryCall?.method).toBe('POST');
+    expect(retryCall?.headers.authorization).toBe('Bearer ' + ACCESS_TOKEN);
+    expect(retryCall?.headers['x-session-key']).toBe(SESSION_KEY);
+    await expectExplanationState(page, 'pending');
+    await expect(page.getByRole('heading', { name: 'Writing your explanation' })).toBeVisible();
+    await expect(page.getByText('Norvasc (generic: Amlodipine)')).toBeVisible();
+
+    await expectExplanationState(page, 'failed', 6000);
+    await expect(
+      page.getByRole('heading', { name: 'Explanation unavailable' }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retry explanation' })).toBeEnabled();
+    await expect(page.getByText('Norvasc (generic: Amlodipine)')).toBeVisible();
+    await expect(page.getByText('Your blood pressure is higher than normal today.')).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test('keeps the no-clinician-instructions notice without requesting C-018 and clears explanation while offline', async ({
+    page,
+  }) => {
+    await seedFlow(page);
+    const api = await mockChatApi(page);
+    await page.goto(CHAT_ROUTE);
+    await expectState(page, 'no_instructions');
+    await expect(
+      page.getByText('No clinician instructions were found in this recording.'),
+    ).toBeVisible();
+    expect(
+      api.calls.filter((call) => call.path.endsWith('/explanation')),
+    ).toHaveLength(0);
+
+    await page.unroute(API_PATTERN);
+    await mockChatApi(page, {
+      summary: () => json(200, { summary: visitSummary(), items: richSummaryItems() }),
+      explanation: () => json(200, explanationResponse()),
+    });
+    await page.goto(CHAT_ROUTE);
+    await expectState(page, 'explanation');
+    await expect(
+      page.getByText('Your blood pressure is higher than normal today.'),
+    ).toBeVisible();
+
+    await setBrowserOnline(page, false);
+    await expectState(page, 'offline');
+    await expect(
+      page.getByText('Your blood pressure is higher than normal today.'),
+    ).toHaveCount(0);
+    await expect(page.getByRole('tab')).toHaveCount(0);
+
+    await setBrowserOnline(page, true);
+    await expectState(page, 'explanation', 6000);
+    await expect(
+      page.getByText('Your blood pressure is higher than normal today.'),
+    ).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  });
+});
+

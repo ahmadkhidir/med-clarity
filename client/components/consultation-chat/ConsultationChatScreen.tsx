@@ -84,6 +84,15 @@ import {
   SUMMARY_PENDING_TITLE,
   SUMMARY_RETRY_FAILED_MESSAGE,
 } from '@/lib/summary/summaryCopy';
+import {
+  EXPLANATION_PENDING_STATUS,
+  EXPLANATION_RETRY_FAILED_MESSAGE,
+} from '@/lib/explanation/explanationCopy';
+import {
+  explanationConflictState,
+  explanationReducer,
+  initialExplanationState,
+} from '@/lib/explanation/explanationState';
 import { ChatLoadingSkeleton } from './ChatLoadingSkeleton';
 import {
   AlertCircleIcon,
@@ -93,6 +102,9 @@ import {
   WifiOffIcon,
 } from './ChatIcons';
 import { DeleteConsultationDialog } from './DeleteConsultationDialog';
+import { ExplanationEvidencePanel, type ExplanationCitationSelection } from './ExplanationEvidencePanel';
+import { ExplanationFailedNotice, ExplanationPendingNotice } from './ExplanationStatusNotice';
+import { ExplanationView } from './ExplanationView';
 import { ProcessingPanel } from './ProcessingPanel';
 import { SummaryEvidencePanel } from './SummaryEvidencePanel';
 import { TranscriptView } from './TranscriptView';
@@ -105,15 +117,15 @@ import {
 import { useTranscriptAudio } from './useTranscriptAudio';
 
 /**
- * Consultation Chat screen composition for FEAT-003 and FEAT-004 (screen
+ * Consultation Chat screen composition for FEAT-003, FEAT-004, and FEAT-005 (screen
  * 04-consultation-chat).
  *
  * Boots from the stored consultation flow (C-004 signed link) and reads C-006, C-013, C-015,
- * and C-017. While transcription or summary extraction is processing it polls and stops cleanly
- * on unmount or offline; a provider failure offers C-016 or C-028 retry. A ready visit summary
- * shows its five ordered sections and source citations in the Explanation tab while the
- * Transcript tab stays available; no summary or transcript content is written to browser
- * storage.
+ * C-017, C-018, and C-020. While transcription, summary extraction, or explanation generation
+ * is processing it polls and stops cleanly on unmount or offline; a provider failure offers
+ * C-016, C-028, or C-020 retry. A ready explanation replaces the visit summary in the
+ * Explanation tab while the Transcript tab stays available; no summary, explanation, or
+ * transcript content is written to browser storage.
  */
 
 export const RECORD_ROUTE = '/consultations/new/record';
@@ -121,7 +133,12 @@ export const DEFAULT_POLL_INTERVAL_MS = 2000;
 
 export type ConsultationChatApi = Pick<
   MedClarityApi,
-  'getConsultation' | 'deleteConsultation' | 'getTranscript' | 'retryTranscription'
+  | 'getConsultation'
+  | 'deleteConsultation'
+  | 'getTranscript'
+  | 'retryTranscription'
+  | 'getExplanation'
+  | 'retryExplanation'
 > &
   Pick<RecordingApi, 'getRecordingStatus' | 'getRecordingAudio'> &
   SummaryApi;
@@ -207,8 +224,14 @@ export function ConsultationChatScreen({
     consultationChatReducer,
     initialConsultationChatState,
   );
+  const [explanation, dispatchExplanation] = useReducer(
+    explanationReducer,
+    initialExplanationState,
+  );
   const [auth, setAuth] = useState<ConsultationAuth | null>(null);
   const [evidence, setEvidence] = useState<SummarySourceSelection | null>(null);
+  const [citationSelection, setCitationSelection] =
+    useState<ExplanationCitationSelection | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deletingConsultation, setDeletingConsultation] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -219,8 +242,12 @@ export function ConsultationChatScreen({
   const loadSeqRef = useRef(0);
   const loadAbortRef = useRef<AbortController | null>(null);
   const actionAbortRef = useRef<AbortController | null>(null);
+  const explanationAbortRef = useRef<AbortController | null>(null);
+  const explanationRequestKeyRef = useRef<string | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const explanationRef = useRef(explanation);
+  explanationRef.current = explanation;
   const explanationTabRef = useRef<HTMLButtonElement>(null);
   const transcriptTabRef = useRef<HTMLButtonElement>(null);
 
@@ -274,6 +301,55 @@ export function ConsultationChatScreen({
                 segments,
               });
             }
+            return;
+          }
+          dispatch({ type: 'load/failed', failure: chatFailureFromError(error) });
+          return;
+        }
+        dispatch({ type: 'load/failed', failure: chatFailureFromError(error) });
+      }
+    },
+    [api, consultationId],
+  );
+
+
+  const fetchExplanationAndDispatch = useCallback(
+    async (
+      consultation: Consultation,
+      activeAuth: ConsultationAuth,
+      signal: AbortSignal,
+      isCurrent: () => boolean,
+    ): Promise<void> => {
+      dispatchExplanation({ type: 'load/start' });
+      try {
+        const response = await api.getExplanation(consultationId, {
+          auth: activeAuth,
+          signal,
+        });
+        if (!isCurrent()) return;
+        dispatchExplanation({
+          type: 'load/ready',
+          explanation: response.explanation,
+          statements: response.statements,
+        });
+      } catch (error) {
+        if (!isCurrent() || isAbortError(error)) return;
+        if (error instanceof ApiError) {
+          if (error.kind === 'network') {
+            dispatch({ type: 'load/failed', failure: offlineChatFailure() });
+            return;
+          }
+          if (error.status === 410) {
+            dispatch({ type: 'load/expired' });
+            return;
+          }
+          if (error.status === 409) {
+            // C-018 reports pending and failed explanations as 409; a failed generation
+            // carries a retryable hint (FEAT-005).
+            const conflict = explanationConflictState(error, consultation.status);
+            dispatchExplanation({
+              type: conflict === 'failed' ? 'load/failed' : 'load/pending',
+            });
             return;
           }
           dispatch({ type: 'load/failed', failure: chatFailureFromError(error) });
@@ -398,7 +474,11 @@ export function ConsultationChatScreen({
     loadAbortRef.current?.abort();
     const controller = new AbortController();
     loadAbortRef.current = controller;
+    explanationAbortRef.current?.abort();
+    explanationRequestKeyRef.current = null;
     dispatch({ type: 'load/start' });
+    dispatchExplanation({ type: 'reset' });
+    setCitationSelection(null);
 
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       dispatch({ type: 'connectivity/lost', failure: offlineChatFailure() });
@@ -471,6 +551,7 @@ export function ConsultationChatScreen({
         loadSeqRef.current += 1;
         loadAbortRef.current?.abort();
         actionAbortRef.current?.abort();
+        explanationAbortRef.current?.abort();
       }, 0);
     };
   }, [loadConsultation]);
@@ -481,7 +562,11 @@ export function ConsultationChatScreen({
     previousOnlineRef.current = isOnline;
     if (!isOnline) {
       dispatch({ type: 'connectivity/lost', failure: offlineChatFailure() });
+      explanationAbortRef.current?.abort();
+      explanationRequestKeyRef.current = null;
+      dispatchExplanation({ type: 'reset' });
       setEvidence(null);
+      setCitationSelection(null);
       setDeleteDialogOpen(false);
       setDeletingConsultation(false);
       setDeleteError(null);
@@ -684,6 +769,196 @@ export function ConsultationChatScreen({
     state.phase,
   ]);
 
+
+  // Reset explanation content whenever the summary leaves the ready-with-items state.
+  useEffect(() => {
+    if (state.phase === 'visit_summary') return;
+    explanationAbortRef.current?.abort();
+    explanationRequestKeyRef.current = null;
+    if (
+      explanation.phase !== 'idle' ||
+      explanation.statements.length > 0 ||
+      explanation.retrying
+    ) {
+      dispatchExplanation({ type: 'reset' });
+    }
+    setCitationSelection(null);
+  }, [explanation.phase, explanation.retrying, explanation.statements.length, state.phase]);
+
+  // Fetch C-018 as soon as a ready summary with at least one item is shown (FEAT-005).
+  useEffect(() => {
+    if (!auth || state.phase !== 'visit_summary' || state.summaryItems.length === 0) return;
+    if (explanation.phase !== 'idle') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const consultation = stateRef.current.consultation;
+    if (!consultation) return;
+    const requestKey = `${state.summary?.id ?? ''}:${state.summaryItems.length}`;
+    if (explanationRequestKeyRef.current === requestKey) return;
+    explanationRequestKeyRef.current = requestKey;
+    explanationAbortRef.current?.abort();
+    const controller = new AbortController();
+    explanationAbortRef.current = controller;
+    const isCurrent = () => mountedRef.current && explanationAbortRef.current === controller;
+    void fetchExplanationAndDispatch(consultation, auth, controller.signal, isCurrent);
+  }, [
+    auth,
+    explanation.phase,
+    fetchExplanationAndDispatch,
+    state.phase,
+    state.summary,
+    state.summaryItems.length,
+  ]);
+
+  // Poll C-018 while the explanation is pending; cleanup aborts in-flight requests and the
+  // interval on unmount, view change, or offline transitions.
+  useEffect(() => {
+    if (
+      state.phase !== 'visit_summary' ||
+      explanation.phase !== 'pending' ||
+      !isOnline ||
+      !auth
+    ) {
+      return;
+    }
+    let cancelled = false;
+    const controller = new AbortController();
+    let timer: number | null = null;
+    const isCurrent = () => !cancelled;
+
+    const schedule = () => {
+      if (!cancelled) {
+        timer = window.setTimeout(() => {
+          void tick();
+        }, pollIntervalMs);
+      }
+    };
+
+    const tick = async (): Promise<void> => {
+      if (cancelled) return;
+      try {
+        const consultation = await api.getConsultation(consultationId, {
+          auth,
+          signal: controller.signal,
+        });
+        if (cancelled) return;
+        if (consultation.status === 'deleted') {
+          dispatch({ type: 'load/deleted', consultation });
+          return;
+        }
+        try {
+          const response = await api.getExplanation(consultationId, {
+            auth,
+            signal: controller.signal,
+          });
+          if (cancelled) return;
+          dispatchExplanation({
+            type: 'load/ready',
+            explanation: response.explanation,
+            statements: response.statements,
+          });
+        } catch (error) {
+          if (cancelled || isAbortError(error)) return;
+          if (error instanceof ApiError) {
+            if (error.kind === 'network') {
+              dispatch({ type: 'load/failed', failure: offlineChatFailure() });
+              return;
+            }
+            if (error.status === 410) {
+              dispatch({ type: 'load/expired' });
+              return;
+            }
+            if (error.status === 409) {
+              const conflict = explanationConflictState(error, consultation.status);
+              if (conflict === 'failed') {
+                dispatchExplanation({ type: 'load/failed' });
+                return;
+              }
+              schedule();
+              return;
+            }
+            dispatch({ type: 'load/failed', failure: chatFailureFromError(error) });
+            return;
+          }
+          dispatch({ type: 'load/failed', failure: chatFailureFromError(error) });
+        }
+      } catch (error) {
+        if (cancelled || isAbortError(error)) return;
+        const failure = chatFailureFromError(error);
+        if (failure.kind === 'expired') {
+          dispatch({ type: 'load/expired' });
+          return;
+        }
+        dispatch({ type: 'load/failed', failure });
+      }
+    };
+
+    schedule();
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    api,
+    auth,
+    consultationId,
+    explanation.phase,
+    isOnline,
+    pollIntervalMs,
+    state.phase,
+  ]);
+
+  const handleRetryExplanation = useCallback(async (): Promise<void> => {
+    if (!auth || explanationRef.current.retrying) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      dispatchExplanation({
+        type: 'retry/failed',
+        message: EXPLANATION_RETRY_FAILED_MESSAGE,
+      });
+      return;
+    }
+    actionAbortRef.current?.abort();
+    const controller = new AbortController();
+    actionAbortRef.current = controller;
+    dispatchExplanation({ type: 'retry/start' });
+    try {
+      const consultation = await api.retryExplanation(consultationId, auth, {
+        signal: controller.signal,
+      });
+      if (!mountedRef.current) return;
+      if (consultation.status === 'deleted') {
+        dispatch({ type: 'load/deleted', consultation });
+        return;
+      }
+      dispatchExplanation({ type: 'retry/accepted' });
+    } catch (error) {
+      if (!mountedRef.current || isAbortError(error)) return;
+      if (error instanceof ApiError) {
+        if (error.kind === 'network') {
+          dispatch({ type: 'load/failed', failure: offlineChatFailure() });
+          return;
+        }
+        if (error.status === 410) {
+          dispatch({ type: 'load/expired' });
+          return;
+        }
+        if (error.status === 409) {
+          await loadConsultation();
+          return;
+        }
+        dispatchExplanation({
+          type: 'retry/failed',
+          message: EXPLANATION_RETRY_FAILED_MESSAGE,
+        });
+        return;
+      }
+      dispatchExplanation({
+        type: 'retry/failed',
+        message: EXPLANATION_RETRY_FAILED_MESSAGE,
+      });
+    }
+  }, [api, auth, consultationId, loadConsultation]);
+
   const handleRetryTranscription = useCallback(async (): Promise<void> => {
     if (!auth || stateRef.current.retryingTranscription) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -813,7 +1088,12 @@ export function ConsultationChatScreen({
     }
   }, [api, auth, consultationId, loadConsultation]);
 
-  const viewState = consultationViewStateFor(state, isOnline);
+  const baseViewState = consultationViewStateFor(state, isOnline);
+  const explanationReady = state.phase === 'visit_summary' && explanation.phase === 'ready';
+  const viewState =
+    baseViewState === 'visit_summary' && explanationReady ? 'explanation' : baseViewState;
+  const summaryVisible =
+    state.phase === 'visit_summary' && explanation.phase !== 'ready';
   const tabbed = hasTranscriptTabs(state.phase) && viewState !== 'offline';
   const transcriptAudio = useTranscriptAudio({
     api,
@@ -836,6 +1116,7 @@ export function ConsultationChatScreen({
       if (tab === stateRef.current.activeTab) return;
       if (transcriptAudio.state.status === 'playing') transcriptAudio.pause();
       setEvidence(null);
+      setCitationSelection(null);
       dispatch({ type: 'tab/select', tab });
     },
     [transcriptAudio],
@@ -873,6 +1154,32 @@ export function ConsultationChatScreen({
     if (transcriptAudio.state.status === 'playing') transcriptAudio.pause();
     setEvidence(null);
   }, [transcriptAudio]);
+
+  const handleOpenCitation = useCallback(
+    (selection: ExplanationCitationSelection): void => {
+      const citation = selection.citation;
+      const isReference = citation.medicineReferenceId !== null;
+      let segment = selection.segment;
+      if (!isReference && segment && citation.quoteStartSeconds !== null) {
+        // Transcript citations play from the cited segment start (C-018, FEAT-005).
+        if (segment.startSeconds !== citation.quoteStartSeconds) {
+          segment = { ...segment, startSeconds: citation.quoteStartSeconds };
+        }
+      }
+      setCitationSelection({ ...selection, segment });
+      if (!isReference && segment) void transcriptAudio.prepareSegment(segment);
+    },
+    [transcriptAudio],
+  );
+
+  const handleCloseCitation = useCallback((): void => {
+    if (transcriptAudio.state.status === 'playing') transcriptAudio.pause();
+    setCitationSelection(null);
+  }, [transcriptAudio]);
+
+  useEffect(() => {
+    if (explanation.phase === 'ready') setEvidence(null);
+  }, [explanation.phase]);
 
   const handleOpenDeleteDialog = useCallback((): void => {
     if (!auth || !stateRef.current.consultation) return;
@@ -967,14 +1274,21 @@ export function ConsultationChatScreen({
     <main
       id="main-content"
       data-chat-state={viewState}
+      data-explanation-state={
+        state.phase === 'visit_summary' ? explanation.phase : undefined
+      }
       data-retrying={
-        state.retryingTranscription || state.retryingSummary ? 'true' : 'false'
+        state.retryingTranscription || state.retryingSummary || explanation.retrying
+          ? 'true'
+          : 'false'
       }
       aria-busy={
         viewState === 'processing' ||
         state.phase === 'extraction_pending' ||
         state.retryingTranscription ||
-        state.retryingSummary
+        state.retryingSummary ||
+        explanation.phase === 'loading' ||
+        explanation.retrying
       }
       className="mx-auto flex w-full max-w-tablet flex-1 flex-col gap-space-5 px-screen-margin py-space-5"
     >
@@ -1110,13 +1424,33 @@ export function ConsultationChatScreen({
               explanationTabSelected ? 'flex flex-col gap-space-4' : 'hidden'
             }
           >
-            {state.phase === 'visit_summary' && (
-              <VisitSummaryView
-                items={state.summaryItems}
+            {explanationReady && (
+              <ExplanationView
+                statements={explanation.statements}
                 segmentsById={segmentsById}
-                selectedSourceId={evidence?.sourceId ?? null}
-                onOpenSource={handleOpenSource}
+                selectedCitationId={citationSelection?.citation.id ?? null}
+                onOpenCitation={handleOpenCitation}
               />
+            )}
+            {summaryVisible && (
+              <>
+                {explanation.phase === 'failed' ? (
+                  <ExplanationFailedNotice
+                    retrying={explanation.retrying}
+                    retryFailure={explanation.retryFailure}
+                    canRetry={isOnline}
+                    onRetry={() => void handleRetryExplanation()}
+                  />
+                ) : (
+                  <ExplanationPendingNotice status={EXPLANATION_PENDING_STATUS} />
+                )}
+                <VisitSummaryView
+                  items={state.summaryItems}
+                  segmentsById={segmentsById}
+                  selectedSourceId={evidence?.sourceId ?? null}
+                  onOpenSource={handleOpenSource}
+                />
+              </>
             )}
             {state.phase === 'extraction_pending' && (
               <ProcessingPanel
@@ -1147,11 +1481,19 @@ export function ConsultationChatScreen({
         </div>
       )}
 
-      {evidence && state.phase === 'visit_summary' && (
+      {evidence && summaryVisible && (
         <SummaryEvidencePanel
           selection={evidence}
           audio={transcriptAudio}
           onClose={handleCloseEvidence}
+        />
+      )}
+
+      {citationSelection && explanationReady && (
+        <ExplanationEvidencePanel
+          selection={citationSelection}
+          audio={transcriptAudio}
+          onClose={handleCloseCitation}
         />
       )}
 

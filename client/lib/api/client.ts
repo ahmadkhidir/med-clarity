@@ -7,7 +7,14 @@ import type {
   Consultation,
   ConsultationAuth,
   ConsultationStatus,
+  Explanation,
+  ExplanationCitation,
+  ExplanationLanguage,
+  ExplanationReferenceField,
+  ExplanationStatementWithCitations,
+  ExplanationStatus,
   GetConsentResponse,
+  GetExplanationResponse,
   GetRecordingStatusResponse,
   GetTranscriptResponse,
   GetVisitSummaryResponse,
@@ -25,10 +32,10 @@ import type {
 
 /**
  * Typed HTTP client for the frozen MedClarity contracts used by the consent, recording,
- * transcript, and visit summary flows.
+ * transcript, visit summary, and grounded explanation flows.
  *
- * Anchors: C-004, C-006, C-008-C-017, C-028, FEAT-001, FEAT-002, FEAT-003, FEAT-004, NFR-015,
- * NFR-020, NFR-021, NFR-035.
+ * Anchors: C-004, C-006, C-008-C-018, C-020, C-028, FEAT-001, FEAT-002, FEAT-003, FEAT-004,
+ * FEAT-005, NFR-015, NFR-020, NFR-021, NFR-035.
  */
 
 export const DEFAULT_API_BASE_URL = 'http://localhost:8000';
@@ -78,6 +85,11 @@ const SUMMARY_FLAGS = [
   'similar_medicine_name',
   'unverified_medicine',
 ] as const;
+const EXPLANATION_LANGUAGES = ['en-NG', 'pcm', 'ha', 'yo', 'ig'] as const;
+const EXPLANATION_STATUSES = ['pending', 'ready', 'failed'] as const;
+const EXPLANATION_REFERENCE_FIELDS = ['uses', 'warnings', 'dose'] as const;
+const MAX_EXPLANATION_TEXT_LENGTH = 4000;
+const MAX_EXPLANATION_QUOTE_LENGTH = 2000;
 const MAX_SUMMARY_TEXT_LENGTH = 2000;
 const MAX_SUMMARY_GENERIC_NAME_LENGTH = 200;
 const MAX_TRANSCRIPT_SECONDS = 600;
@@ -136,6 +148,12 @@ export interface GetTranscriptOptions extends RequestOptions {
 
 export interface GetVisitSummaryOptions extends RequestOptions {
   auth: ConsultationAuth;
+}
+
+export interface GetExplanationOptions extends RequestOptions {
+  auth: ConsultationAuth;
+  /** Language version to read; omitted requests the initial en-NG version (C-018). */
+  language?: ExplanationLanguage;
 }
 
 export interface GetRecordingAudioOptions extends RequestOptions {
@@ -216,6 +234,15 @@ export interface MedClarityApi {
     auth: ConsultationAuth,
     options?: RequestOptions,
   ): Promise<Consultation>;
+  getExplanation(
+    consultationId: string,
+    options: GetExplanationOptions,
+  ): Promise<GetExplanationResponse>;
+  retryExplanation(
+    consultationId: string,
+    auth: ConsultationAuth,
+    options?: RequestOptions,
+  ): Promise<Consultation>;
 }
 
 /** Visit summary routes from C-017 and C-028 (FEAT-004). */
@@ -225,6 +252,19 @@ export interface SummaryApi {
     options: GetVisitSummaryOptions,
   ): Promise<GetVisitSummaryResponse>;
   retrySummary(
+    consultationId: string,
+    auth: ConsultationAuth,
+    options?: RequestOptions,
+  ): Promise<Consultation>;
+}
+
+/** Grounded explanation routes from C-018 and C-020 (FEAT-005). */
+export interface ExplanationApi {
+  getExplanation(
+    consultationId: string,
+    options: GetExplanationOptions,
+  ): Promise<GetExplanationResponse>;
+  retryExplanation(
     consultationId: string,
     auth: ConsultationAuth,
     options?: RequestOptions,
@@ -451,6 +491,147 @@ function parseGetVisitSummaryResponse(value: unknown): GetVisitSummaryResponse {
   };
 }
 
+function isExplanationLanguage(value: unknown): value is ExplanationLanguage {
+  return (
+    typeof value === 'string' &&
+    (EXPLANATION_LANGUAGES as readonly string[]).includes(value)
+  );
+}
+
+function isExplanationStatus(value: unknown): value is ExplanationStatus {
+  return (
+    typeof value === 'string' &&
+    (EXPLANATION_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+function isExplanationReferenceField(
+  value: unknown,
+): value is ExplanationReferenceField {
+  return (
+    typeof value === 'string' &&
+    (EXPLANATION_REFERENCE_FIELDS as readonly string[]).includes(value)
+  );
+}
+
+function isExplanation(value: unknown): value is Explanation {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.consultationId === 'string' &&
+    isExplanationLanguage(value.language) &&
+    isExplanationStatus(value.status) &&
+    typeof value.createdAt === 'string' &&
+    typeof value.updatedAt === 'string'
+  );
+}
+
+function isExplanationCitation(value: unknown): value is ExplanationCitation {
+  if (!isRecord(value)) return false;
+  if (typeof value.id !== 'string' || typeof value.statementId !== 'string') return false;
+  const hasSegment = typeof value.segmentId === 'string' && value.segmentId.length > 0;
+  const hasReference =
+    typeof value.medicineReferenceId === 'string' && value.medicineReferenceId.length > 0;
+  if (hasSegment === hasReference) return false;
+  if (value.segmentId !== null && typeof value.segmentId !== 'string') return false;
+  if (
+    value.medicineReferenceId !== null &&
+    typeof value.medicineReferenceId !== 'string'
+  ) {
+    return false;
+  }
+  if (
+    value.referenceField !== null &&
+    !isExplanationReferenceField(value.referenceField)
+  ) {
+    return false;
+  }
+  if (typeof value.quote !== 'string' || value.quote.length > MAX_EXPLANATION_QUOTE_LENGTH) {
+    return false;
+  }
+  if (
+    value.quoteTranslation !== null &&
+    (typeof value.quoteTranslation !== 'string' ||
+      value.quoteTranslation.length > MAX_EXPLANATION_QUOTE_LENGTH)
+  ) {
+    return false;
+  }
+  if (
+    value.quoteLanguage !== null &&
+    !isExplanationLanguage(value.quoteLanguage)
+  ) {
+    return false;
+  }
+  if (typeof value.createdAt !== 'string') return false;
+  if (hasReference) {
+    // Reference field citations carry no timestamp, quote language, or transcript segment
+    // (C-018, FEAT-005).
+    if (value.referenceField === null) return false;
+    if (value.quoteStartSeconds !== null) return false;
+    if (value.quoteLanguage !== null) return false;
+    return true;
+  }
+  if (value.referenceField !== null) return false;
+  if (
+    typeof value.quoteStartSeconds !== 'number' ||
+    !Number.isFinite(value.quoteStartSeconds) ||
+    value.quoteStartSeconds < 0 ||
+    value.quoteStartSeconds > MAX_TRANSCRIPT_SECONDS
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function isExplanationStatementWithCitations(
+  value: unknown,
+): value is ExplanationStatementWithCitations {
+  if (!isRecord(value)) return false;
+  if (typeof value.id !== 'string' || value.id.length === 0) return false;
+  if (typeof value.explanationId !== 'string') return false;
+  if (!isSummarySection(value.section)) return false;
+  if (typeof value.text !== 'string' || value.text.length > MAX_EXPLANATION_TEXT_LENGTH) {
+    return false;
+  }
+  if (
+    typeof value.position !== 'number' ||
+    !Number.isInteger(value.position) ||
+    value.position < 0
+  ) {
+    return false;
+  }
+  if (typeof value.createdAt !== 'string') return false;
+  if (
+    !Array.isArray(value.citations) ||
+    value.citations.length === 0 ||
+    !value.citations.every(isExplanationCitation)
+  ) {
+    return false;
+  }
+  // Every citation belongs to the statement it is listed under (C-018).
+  return value.citations.every((citation) => citation.statementId === value.id);
+}
+
+function parseGetExplanationResponse(value: unknown): GetExplanationResponse {
+  if (
+    !isRecord(value) ||
+    !isExplanation(value.explanation) ||
+    value.explanation.status !== 'ready' ||
+    !Array.isArray(value.statements) ||
+    !value.statements.every(isExplanationStatementWithCitations)
+  ) {
+    throw invalidResponse('The explanation response did not match the contract.');
+  }
+  const explanation = value.explanation;
+  if (!value.statements.every((statement) => statement.explanationId === explanation.id)) {
+    throw invalidResponse('The explanation response did not match the contract.');
+  }
+  return {
+    explanation,
+    statements: value.statements,
+  };
+}
+
 function isAcceptedAudioMimeType(value: unknown): value is AcceptedAudioMimeType {
   return (
     typeof value === 'string' &&
@@ -572,7 +753,9 @@ function toHttpError(status: number, body: unknown): ApiError {
   });
 }
 
-export class MedClarityApiClient implements MedClarityApi, RecordingApi, SummaryApi {
+export class MedClarityApiClient
+  implements MedClarityApi, RecordingApi, SummaryApi, ExplanationApi
+{
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
   private readonly createCorrelationId: () => string;
@@ -740,6 +923,45 @@ export class MedClarityApiClient implements MedClarityApi, RecordingApi, Summary
   ): Promise<Consultation> {
     const result = await this.send(
       `/consultations/${encodeURIComponent(consultationId)}/summary/retry`,
+      {
+        method: 'POST',
+        headers: this.consultationHeaders(auth),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseConsultation(result.body);
+  }
+
+  async getExplanation(
+    consultationId: string,
+    options: GetExplanationOptions,
+  ): Promise<GetExplanationResponse> {
+    const language = options.language ?? 'en-NG';
+    const query = new URLSearchParams({ language }).toString();
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/explanation?${query}`,
+      {
+        method: 'GET',
+        headers: this.consultationHeaders(options.auth),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    const parsed = parseGetExplanationResponse(result.body);
+    if (parsed.explanation.language !== language) {
+      throw invalidResponse('The explanation response did not match the contract.');
+    }
+    return parsed;
+  }
+
+  async retryExplanation(
+    consultationId: string,
+    auth: ConsultationAuth,
+    options: RequestOptions = {},
+  ): Promise<Consultation> {
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/explanation/retry`,
       {
         method: 'POST',
         headers: this.consultationHeaders(auth),

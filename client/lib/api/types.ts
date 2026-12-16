@@ -209,5 +209,63 @@ export interface GetVisitSummaryResponse {
   items: VisitSummaryItem[];
 }
 
-/** Credentials accepted by consultation-scoped routes (C-006, C-008-C-017, C-028). */
+/** Credentials accepted by consultation-scoped routes (C-006, C-008-C-018, C-020, C-028). */
 export type ConsultationScopedAuth = ConsultationAuth;
+
+/** Explanation.language from .contracts/schemas/Explanation.json (C-018, C-019, FEAT-005). */
+export type ExplanationLanguage = 'en-NG' | 'pcm' | 'ha' | 'yo' | 'ig';
+
+/** Explanation.status (C-018, C-020). */
+export type ExplanationStatus = 'pending' | 'ready' | 'failed';
+
+/** ExplanationCitation.referenceField values (C-018, FEAT-005). */
+export type ExplanationReferenceField = 'uses' | 'warnings' | 'dose';
+
+/** Explanation entity (C-018, C-020). Sensitive health data. */
+export interface Explanation {
+  id: string;
+  consultationId: string;
+  language: ExplanationLanguage;
+  status: ExplanationStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * ExplanationCitation entity (C-018). Sensitive health data. Exactly one of segmentId and
+ * medicineReferenceId is set; reference citations carry null timestamp and no audio.
+ */
+export interface ExplanationCitation {
+  id: string;
+  statementId: string;
+  segmentId: string | null;
+  medicineReferenceId: string | null;
+  referenceField: ExplanationReferenceField | null;
+  quote: string;
+  quoteTranslation: string | null;
+  quoteLanguage: ExplanationLanguage | null;
+  createdAt: string;
+  quoteStartSeconds: number | null;
+}
+
+/** ExplanationStatement entity (C-018); flags and caveats live in the statement text. */
+export interface ExplanationStatement {
+  id: string;
+  explanationId: string;
+  section: SummarySection;
+  text: string;
+  position: number;
+  createdAt: string;
+}
+
+/** C-018 response item: the ExplanationStatement fields with its citations. */
+export interface ExplanationStatementWithCitations extends ExplanationStatement {
+  citations: ExplanationCitation[];
+}
+
+/** C-018 response envelope; statements are ordered by section then position. */
+export interface GetExplanationResponse {
+  explanation: Explanation;
+  statements: ExplanationStatementWithCitations[];
+}
+
