@@ -45,8 +45,18 @@ flowchart TD
     NoSpeech --> Record
     SpeechFound -- Yes, provider failed --> TranscriptProblem[Inline: Transcript unavailable and retry]
     TranscriptProblem --> Transcribe
-    TranscriptOk -- Yes --> Explain[API: Extract instructions and write explanation]
-    Explain --> Explained[Inline: Explanation with citations and audio]
+    TranscriptOk -- Yes --> Extract[API: Extract instructions and write explanation]
+    Extract --> Extracted{Extraction ready?}
+    Extracted -- No, retries exhausted --> ExtractionFailed[Inline: Visit summary unavailable with Retry summary]
+    ExtractionFailed --> RetrySummary[Tap Retry summary]
+    RetrySummary --> Extract
+    Extracted -- Yes, no clinician instructions --> NoInstructions[Inline: No clinician instructions notice]
+    NoInstructions --> Outcome
+    Extracted -- Yes --> Summary[Inline: Visit summary in Explanation view]
+    Summary --> ExplanationReady{Explanation ready?}
+    ExplanationReady -- Pending or failed --> SummaryKept[Inline: Visit summary remains with explanation retry]
+    SummaryKept --> Outcome
+    ExplanationReady -- Yes --> Explained[Inline: Explanation replaces summary with citations and audio]
     Explained --> Next{Listen or change language?}
     Next -- Play audio --> Play[Inline: Audio plays]
     Next -- Change language --> LangSheet[Sheet: Language picker]
@@ -64,10 +74,11 @@ flowchart TD
 3. Folake confirms her consent, and the clinician reads the same screen and approves.
 4. `Record` opens with the live recorder and the upload option. Folake taps record, and the screen shows the recording indicator and timer.
 5. At eight minutes she taps stop. The audio passes the speech check and uploads. `Consultation Chat` opens with the processing steps.
-6. `Consultation Chat` shows "Transcribing", "Building the visit summary", and "Writing the explanation" in order as each API returns.
-7. The explanation appears in five sections: the condition as stated, tests, medicines, follow-up, and warning signs. Each statement has a quote and timestamp or a reference field.
-8. The audio control is visible. Folake taps play and hears the English explanation; she can pause or replay.
-9. Outcome: `Consultation Chat` shows the grounded explanation, citations, and audio.
+6. `Consultation Chat` shows the steps Transcribing, Building the visit summary, and Writing the explanation in order as each becomes current, with the Processing motion asset.
+7. When extraction completes, the visit summary appears in the Explanation view in the fixed section order Condition, Tests, Medicines, Follow-up, Warning signs, with items ordered by position. Each item shows its text, flag-driven state label and note, source quote, and source timestamp. The audio player and follow-up composer are hidden while only the summary is shown, and the Transcript tab remains available.
+8. An Explanation replaces the summary once ready, with five sections: the condition as stated, tests, medicines, follow-up, and warning signs. Each statement has a quote and timestamp or a reference field.
+9. The audio control is visible. Folake taps play and hears the English explanation; she can pause or replay.
+10. Outcome: `Consultation Chat` shows the grounded explanation, citations, and audio.
 
 **Alternate path A: Consent is incomplete.** At step 3, if Folake does not confirm or the clinician declines, `Consent` shows "Consent required" or "Recording blocked", the recorder stays off, and the screen returns to `Welcome`.
 
@@ -77,9 +88,15 @@ flowchart TD
 
 **Alternate path D: Transcript is not ready.** At step 6, if transcription fails because the provider is unavailable or the device is offline, `Consultation Chat` shows "Transcript unavailable" with a retry control, keeps the audio for 24 hours, and produces no explanation until the transcript is ready.
 
-**Alternate path E: No usable speech is detected during processing.** At step 6, `Consultation Chat` shows "No usable speech" with Record again and Upload another file. The Recording is rejected with reason no_speech, its audio and any transcript are absent, and no explanation or follow-up is offered. Choosing either action returns to step 4 on the same consultation, consent record, and signed link; the rejected Recording is replaced by the new attempt.
+**Alternate path E: No usable speech is detected during processing.** At step 6, `Consultation Chat` shows the existing No usable speech notice with Retake recording and Upload another file. The Recording is rejected with reason no_speech; no transcript, visit summary, explanation, follow-up, or escalation card appears. Choosing either action returns to step 4 on the same consultation, consent record, and signed link; the rejected Recording is replaced by the new attempt.
 
-**Alternate path F: Change language instead of playing audio.** At step 8, if Folake opens the `Language picker`, chooses Yoruba, and applies it, the explanation reloads in Yoruba with the original quotes and their translations. The audio control states that Yoruba audio is unavailable and offers English audio. If translation fails, the explanation stays in English and a retry notice appears.
+**Alternate path F: Visit summary extraction fails.** At step 6, if extraction fails after bounded automatic retries, `Consultation Chat` shows "Visit summary unavailable" with Retry summary. No summary items, explanation, audio player, follow-up composer, or escalation card appear; the Transcript tab remains readable and audio plays while within 24 hours. Selecting Retry summary reuses the stored transcript without a new recording or consent while the signed link is valid, the consultation is not deleted or revoked, and the transcript is within 14-day retention; it returns the summary to pending and the consultation to processing. A repeated failure returns both to failed with the unavailable notice and Retry summary.
+
+**Alternate path G: Transcript has no clinician instructions.** At step 7, extraction is ready with zero items and `Consultation Chat` shows "No clinician instructions were found in this recording." in the Explanation view. The five sections are not fabricated; no audio player, follow-up composer, or escalation card appears; the Transcript tab remains available.
+
+**Alternate path H: Change language instead of playing audio.** At step 9, if Folake opens the `Language picker`, chooses Yoruba, and applies it, the explanation reloads in Yoruba with the original quotes and their translations. The audio control states that Yoruba audio is unavailable and offers English audio. If translation fails, the explanation stays in English and a retry notice appears.
+
+**Alternate path I: Explanation generation fails.** At step 8, if explanation generation is pending or fails, the visit summary remains in the Explanation view and the explanation shows a retry control when failed; no escalation card appears.
 
 ### States & Overlays Referenced
 
@@ -88,7 +105,7 @@ flowchart TD
 | Welcome | First visit, returning visit |
 | Consent | Awaiting patient, awaiting clinician, approved, declined |
 | Record | Ready, recording, paused, upload, microphone denied, no audible speech, over ten minutes, offline |
-| Consultation Chat | Processing, no usable speech, explanation, transcript unavailable, expired link, offline, audio error |
+| Consultation Chat | Processing (Transcribing, Building the visit summary, Writing the explanation), no usable speech, visit summary, extraction pending, extraction failed, no clinician instructions, explanation, transcript unavailable, expired link, offline, audio error |
 | Language picker | Open, language selected, audio unavailable, translation failed |
 
 ## Flow 2: Ask a follow-up and receive a safe answer
