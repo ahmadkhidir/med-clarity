@@ -86,6 +86,7 @@ interface MockApi {
   api: MedClarityApi;
   startConsultation: ReturnType<typeof vi.fn>;
   getConsultation: ReturnType<typeof vi.fn>;
+  deleteConsultation: ReturnType<typeof vi.fn>;
   getConsent: ReturnType<typeof vi.fn>;
   capturePatientConsent: ReturnType<typeof vi.fn>;
   captureClinicianConsent: ReturnType<typeof vi.fn>;
@@ -97,6 +98,7 @@ interface MockApi {
 function createMockApi(): MockApi {
   const startConsultation = vi.fn();
   const getConsultation = vi.fn();
+  const deleteConsultation = vi.fn();
   const getConsent = vi.fn();
   const capturePatientConsent = vi.fn();
   const captureClinicianConsent = vi.fn();
@@ -107,6 +109,7 @@ function createMockApi(): MockApi {
     api: {
       startConsultation,
       getConsultation,
+      deleteConsultation,
       getConsent,
       capturePatientConsent,
       captureClinicianConsent,
@@ -116,6 +119,7 @@ function createMockApi(): MockApi {
     },
     startConsultation,
     getConsultation,
+    deleteConsultation,
     getConsent,
     capturePatientConsent,
     captureClinicianConsent,

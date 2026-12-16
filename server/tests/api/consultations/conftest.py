@@ -143,6 +143,7 @@ def application(
 ) -> Iterator[FastAPI]:
     app = create_app(settings)
     app.state.clock = clock
+    app.state.session_factory = session_factory
 
     def override_db_session() -> Iterator[Session]:
         session = session_factory()

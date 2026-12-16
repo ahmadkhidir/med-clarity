@@ -140,6 +140,35 @@ describe('MedClarity API client consent contracts (C-004, C-008-C-011)', () => {
     expect(init.method).toBe('POST');
   });
 
+  it('deletes a consultation through C-007 with bearer and session credentials', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(200, {
+        id: 'consult-1',
+        status: 'deleted',
+        createdAt: '2026-12-15T10:00:00Z',
+        updatedAt: '2026-12-15T10:05:00Z',
+        followUpDate: null,
+        retentionExpiresAt: '2026-12-29T10:00:00Z',
+      }),
+    ) as unknown as typeof fetch;
+    const client = makeClient(fetchImpl);
+
+    const result = await client.deleteConsultation('consult/1', {
+      accessToken: 'signed-token',
+      sessionKey: 'session-key-1',
+    });
+
+    expect(result.status).toBe('deleted');
+    const [url, init] = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(url).toBe('http://api.test/consultations/consult%2F1/content');
+    expect(init.method).toBe('DELETE');
+    expect(headersOf(init)).toEqual({
+      'X-Correlation-ID': 'corr-123',
+      Authorization: 'Bearer signed-token',
+      'X-Session-Key': 'session-key-1',
+    });
+  });
+
   it('maps ErrorResponse envelopes to ApiError with status, code and correlation id', async () => {
     const fetchImpl = vi.fn(async () =>
       jsonResponse(409, {

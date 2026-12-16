@@ -31,6 +31,8 @@ import {
   CHAT_DELETED_ACTION,
   CHAT_DELETED_MESSAGE,
   CHAT_DELETED_TITLE,
+  CHAT_DELETE_ERROR_MESSAGE,
+  CHAT_DELETE_LABEL,
   CHAT_EMPTY_MESSAGE,
   CHAT_EMPTY_TITLE,
   CHAT_ERROR_MESSAGE,
@@ -87,8 +89,10 @@ import {
   AlertCircleIcon,
   AlertTriangleIcon,
   RetryIcon,
+  TrashIcon,
   WifiOffIcon,
 } from './ChatIcons';
+import { DeleteConsultationDialog } from './DeleteConsultationDialog';
 import { ProcessingPanel } from './ProcessingPanel';
 import { SummaryEvidencePanel } from './SummaryEvidencePanel';
 import { TranscriptView } from './TranscriptView';
@@ -117,7 +121,7 @@ export const DEFAULT_POLL_INTERVAL_MS = 2000;
 
 export type ConsultationChatApi = Pick<
   MedClarityApi,
-  'getConsultation' | 'getTranscript' | 'retryTranscription'
+  'getConsultation' | 'deleteConsultation' | 'getTranscript' | 'retryTranscription'
 > &
   Pick<RecordingApi, 'getRecordingStatus' | 'getRecordingAudio'> &
   SummaryApi;
@@ -144,24 +148,44 @@ const SECONDARY_LINK_CLASS =
 function ChatHeader({
   consultation,
   recording,
+  canDelete,
+  onDeleteRequest,
 }: {
   consultation: Consultation | null;
   recording: ClientRecording | null;
+  canDelete: boolean;
+  onDeleteRequest: () => void;
 }) {
   const caption = consultationCaption(
     consultation?.createdAt,
     recording?.durationSeconds ?? null,
   );
   return (
-    <section aria-labelledby="consultation-title" className="flex flex-col gap-space-1">
-      <h1
-        id="consultation-title"
-        className="font-display text-heading-lg text-primary-900"
-      >
-        {CHAT_TITLE}
-      </h1>
-      {caption && (
-        <p className="font-body text-caption tabular-nums text-text-secondary">{caption}</p>
+    <section
+      aria-labelledby="consultation-title"
+      className="flex items-start justify-between gap-space-3"
+    >
+      <div className="flex min-w-0 flex-col gap-space-1">
+        <h1
+          id="consultation-title"
+          className="font-display text-heading-lg text-primary-900"
+        >
+          {CHAT_TITLE}
+        </h1>
+        {caption && (
+          <p className="font-body text-caption tabular-nums text-text-secondary">{caption}</p>
+        )}
+      </div>
+      {canDelete && (
+        <button
+          type="button"
+          onClick={onDeleteRequest}
+          aria-label={CHAT_DELETE_LABEL}
+          title={CHAT_DELETE_LABEL}
+          className="inline-flex min-h-touch-target min-w-touch-target shrink-0 items-center justify-center rounded-md border-1 border-neutral-300 bg-surface p-space-2 text-text-secondary transition-colors hover:bg-primary-100 hover:text-primary-900"
+        >
+          <TrashIcon className="size-icon shrink-0" />
+        </button>
       )}
     </section>
   );
@@ -185,6 +209,9 @@ export function ConsultationChatScreen({
   );
   const [auth, setAuth] = useState<ConsultationAuth | null>(null);
   const [evidence, setEvidence] = useState<SummarySourceSelection | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deletingConsultation, setDeletingConsultation] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const isOnline = useOnlineStatus();
 
   const mountedRef = useRef(true);
@@ -455,6 +482,9 @@ export function ConsultationChatScreen({
     if (!isOnline) {
       dispatch({ type: 'connectivity/lost', failure: offlineChatFailure() });
       setEvidence(null);
+      setDeleteDialogOpen(false);
+      setDeletingConsultation(false);
+      setDeleteError(null);
       return;
     }
     if (!wasOnline) {
@@ -784,7 +814,7 @@ export function ConsultationChatScreen({
   }, [api, auth, consultationId, loadConsultation]);
 
   const viewState = consultationViewStateFor(state, isOnline);
-  const tabbed = hasTranscriptTabs(state.phase);
+  const tabbed = hasTranscriptTabs(state.phase) && viewState !== 'offline';
   const transcriptAudio = useTranscriptAudio({
     api,
     consultationId,
@@ -844,6 +874,63 @@ export function ConsultationChatScreen({
     setEvidence(null);
   }, [transcriptAudio]);
 
+  const handleOpenDeleteDialog = useCallback((): void => {
+    if (!auth || !stateRef.current.consultation) return;
+    setDeleteError(null);
+    setDeleteDialogOpen(true);
+  }, [auth]);
+
+  const handleCancelDelete = useCallback((): void => {
+    if (deletingConsultation) return;
+    setDeleteError(null);
+    setDeleteDialogOpen(false);
+  }, [deletingConsultation]);
+
+  const handleConfirmDelete = useCallback(async (): Promise<void> => {
+    if (!auth || deletingConsultation) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setDeleteError(CHAT_DELETE_ERROR_MESSAGE);
+      return;
+    }
+    actionAbortRef.current?.abort();
+    const controller = new AbortController();
+    actionAbortRef.current = controller;
+    setDeletingConsultation(true);
+    setDeleteError(null);
+    try {
+      const updated = await api.deleteConsultation(consultationId, auth, {
+        signal: controller.signal,
+      });
+      if (!mountedRef.current) return;
+      setDeletingConsultation(false);
+      setDeleteDialogOpen(false);
+      dispatch({ type: 'load/deleted', consultation: updated });
+    } catch (error) {
+      if (!mountedRef.current || isAbortError(error)) return;
+      setDeletingConsultation(false);
+      if (error instanceof ApiError) {
+        if (error.kind === 'network') {
+          setDeleteError(CHAT_DELETE_ERROR_MESSAGE);
+          return;
+        }
+        if (error.status === 410) {
+          setDeleteDialogOpen(false);
+          dispatch({ type: 'load/expired' });
+          return;
+        }
+      }
+      setDeleteError(CHAT_DELETE_ERROR_MESSAGE);
+    }
+  }, [api, auth, consultationId, deletingConsultation]);
+
+  useEffect(() => {
+    if (viewState === 'deleted' || viewState === 'expired') {
+      setDeleteDialogOpen(false);
+      setDeletingConsultation(false);
+      setDeleteError(null);
+    }
+  }, [viewState]);
+
   const replacementActions = (
     <div className="grid grid-cols-1 gap-space-3 phablet:grid-cols-2">
       <Link href={RECORD_ROUTE} className={SECONDARY_LINK_CLASS}>
@@ -854,6 +941,12 @@ export function ConsultationChatScreen({
       </Link>
     </div>
   );
+
+  const canDelete =
+    Boolean(state.consultation && auth) &&
+    viewState !== 'deleted' &&
+    viewState !== 'expired' &&
+    viewState !== 'offline';
 
   if (viewState === 'loading') {
     return (
@@ -885,7 +978,12 @@ export function ConsultationChatScreen({
       }
       className="mx-auto flex w-full max-w-tablet flex-1 flex-col gap-space-5 px-screen-margin py-space-5"
     >
-      <ChatHeader consultation={state.consultation} recording={state.recording} />
+      <ChatHeader
+        consultation={state.consultation}
+        recording={state.recording}
+        canDelete={canDelete}
+        onDeleteRequest={handleOpenDeleteDialog}
+      />
 
       {viewState === 'offline' && (
         <section
@@ -1207,6 +1305,15 @@ export function ConsultationChatScreen({
             </Link>
           </div>
         </section>
+      )}
+
+      {deleteDialogOpen && (
+        <DeleteConsultationDialog
+          busy={deletingConsultation}
+          error={deleteError}
+          onCancel={handleCancelDelete}
+          onConfirm={() => void handleConfirmDelete()}
+        />
       )}
     </main>
   );
