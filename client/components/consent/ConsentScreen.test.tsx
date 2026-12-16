@@ -85,31 +85,43 @@ const declinedRecord: ConsentRecord = {
 interface MockApi {
   api: MedClarityApi;
   startConsultation: ReturnType<typeof vi.fn>;
+  getConsultation: ReturnType<typeof vi.fn>;
   getConsent: ReturnType<typeof vi.fn>;
   capturePatientConsent: ReturnType<typeof vi.fn>;
   captureClinicianConsent: ReturnType<typeof vi.fn>;
   revokeConsent: ReturnType<typeof vi.fn>;
+  getTranscript: ReturnType<typeof vi.fn>;
+  retryTranscription: ReturnType<typeof vi.fn>;
 }
 
 function createMockApi(): MockApi {
   const startConsultation = vi.fn();
+  const getConsultation = vi.fn();
   const getConsent = vi.fn();
   const capturePatientConsent = vi.fn();
   const captureClinicianConsent = vi.fn();
   const revokeConsent = vi.fn();
+  const getTranscript = vi.fn();
+  const retryTranscription = vi.fn();
   return {
     api: {
       startConsultation,
+      getConsultation,
       getConsent,
       capturePatientConsent,
       captureClinicianConsent,
       revokeConsent,
+      getTranscript,
+      retryTranscription,
     },
     startConsultation,
+    getConsultation,
     getConsent,
     capturePatientConsent,
     captureClinicianConsent,
     revokeConsent,
+    getTranscript,
+    retryTranscription,
   };
 }
 

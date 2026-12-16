@@ -123,3 +123,31 @@ export interface UploadRecordingResponse {
 export interface GetRecordingStatusResponse {
   recording: ClientRecording | null;
 }
+
+/** `TranscriptSegment.speaker` from `.contracts/schemas/TranscriptSegment.json`. */
+export type TranscriptSpeaker = 'clinician' | 'patient' | 'unclear';
+
+/**
+ * `TranscriptSegment` entity (C-015). Sensitive health data: raw recognized words with an
+ * unclear marker when confidence is below 0.70 or speakers overlap (FEAT-003).
+ */
+export interface TranscriptSegment {
+  id: string;
+  consultationId: string;
+  recordingId: string;
+  speaker: TranscriptSpeaker;
+  startSeconds: number;
+  endSeconds: number;
+  text: string;
+  confidence: number;
+  unclear: boolean;
+  createdAt: string;
+}
+
+/** C-015 response envelope; segments are ordered by `startSeconds` ascending. */
+export interface GetTranscriptResponse {
+  segments: TranscriptSegment[];
+}
+
+/** Credentials accepted by consultation-scoped routes (C-006, C-008-C-016). */
+export type ConsultationScopedAuth = ConsultationAuth;

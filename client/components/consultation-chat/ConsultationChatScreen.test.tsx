@@ -1,0 +1,652 @@
+import type { AnchorHTMLAttributes, ReactNode } from 'react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, RECORDING_AUDIO_EXPIRED_MESSAGE } from '@/lib/api/client';
+import type {
+  ClientRecording,
+  Consultation,
+  ConsultationAuth,
+  TranscriptSegment,
+} from '@/lib/api/types';
+import { loadConsultationFlow, saveConsultationFlow } from '@/lib/session/consultationFlow';
+import { SESSION_KEY_STORAGE_KEY } from '@/lib/session/sessionKey';
+import {
+  CHAT_NO_SPEECH_TITLE,
+  CHAT_RETRYING_TRANSCRIPTION_STATUS,
+  CHAT_TRANSCRIPT_UNAVAILABLE_TITLE,
+  CHAT_UNCLEAR_NOTE,
+} from '@/lib/transcript/transcriptCopy';
+import {
+  ConsultationChatScreen,
+  RECORD_ROUTE,
+  type ConsultationChatApi,
+} from './ConsultationChatScreen';
+
+vi.mock('next/link', () => ({
+  default: ({
+    href,
+    children,
+    ...rest
+  }: { href: string; children: ReactNode } & AnchorHTMLAttributes<HTMLAnchorElement>) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+vi.mock('@rive-app/react-canvas', () => ({
+  RuntimeLoader: {
+    setWasmUrl: vi.fn(),
+    setWasmFallbackUrl: vi.fn(),
+  },
+  useRive: () => ({
+    RiveComponent: (props: Record<string, unknown>) => (
+      <div data-testid="rive-motion" {...props} />
+    ),
+  }),
+}));
+
+const CONSULTATION_ID = 'consult-1';
+
+const consultation: Consultation = {
+  id: CONSULTATION_ID,
+  status: 'ready',
+  createdAt: '2026-12-14T10:00:00Z',
+  updatedAt: '2026-12-14T10:05:00Z',
+  followUpDate: null,
+  retentionExpiresAt: '2026-12-28T10:00:00Z',
+};
+
+const recording: ClientRecording = {
+  id: 'recording-1',
+  status: 'transcribed',
+  durationSeconds: 372,
+  mimeType: 'audio/webm',
+  sizeBytes: 1000,
+  rejectionReason: null,
+  uploadedAt: '2026-12-14T10:00:00Z',
+  expiresAt: '2026-12-15T10:00:00Z',
+};
+
+const segments: TranscriptSegment[] = [
+  {
+    id: 'seg-1',
+    consultationId: CONSULTATION_ID,
+    recordingId: 'recording-1',
+    speaker: 'clinician',
+    startSeconds: 42,
+    endSeconds: 55,
+    text: 'Take one tablet after breakfast.',
+    confidence: 0.91,
+    unclear: false,
+    createdAt: '2026-12-14T10:05:00Z',
+  },
+  {
+    id: 'seg-2',
+    consultationId: CONSULTATION_ID,
+    recordingId: 'recording-1',
+    speaker: 'patient',
+    startSeconds: 68,
+    endSeconds: 74,
+    text: '...should I take the other one at night?',
+    confidence: 0.52,
+    unclear: true,
+    createdAt: '2026-12-14T10:05:00Z',
+  },
+  {
+    id: 'seg-3',
+    consultationId: CONSULTATION_ID,
+    recordingId: 'recording-1',
+    speaker: 'unclear',
+    startSeconds: 90,
+    endSeconds: 95,
+    text: '',
+    confidence: 0.8,
+    unclear: true,
+    createdAt: '2026-12-14T10:05:00Z',
+  },
+];
+
+function httpError(status: number, message = 'error', retryable = false): ApiError {
+  return new ApiError({
+    kind: 'http',
+    status,
+    code: `status_${status}`,
+    message,
+    retryable,
+    correlationId: 'corr-server',
+  });
+}
+
+function seedFlow(): void {
+  saveConsultationFlow({ consultationId: CONSULTATION_ID, accessToken: 'signed-token' });
+  localStorage.setItem(SESSION_KEY_STORAGE_KEY, 'session-key-1');
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+type AudioListener = (event: Event) => void;
+
+class FakeAudio {
+  src: string;
+  currentTime = 0;
+  play = vi.fn();
+  pause = vi.fn();
+  removeAttribute = vi.fn();
+  load = vi.fn();
+  private listeners = new Map<string, Set<AudioListener>>();
+
+  constructor(src: string) {
+    this.src = src;
+  }
+
+  addEventListener(type: string, listener: AudioListener): void {
+    const set = this.listeners.get(type) ?? new Set<AudioListener>();
+    set.add(listener);
+    this.listeners.set(type, set);
+  }
+
+  removeEventListener(type: string, listener: AudioListener): void {
+    this.listeners.get(type)?.delete(listener);
+  }
+
+  emit(type: string): void {
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener(new Event(type));
+    }
+  }
+}
+
+function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown>> = {}) {
+  const getConsultation = vi.fn(
+    overrides.getConsultation as ConsultationChatApi['getConsultation'] ??
+      (async () => consultation),
+  );
+  const getRecordingStatus = vi.fn(
+    overrides.getRecordingStatus as ConsultationChatApi['getRecordingStatus'] ??
+      (async () => ({ recording })),
+  );
+  const getTranscript = vi.fn(
+    overrides.getTranscript as ConsultationChatApi['getTranscript'] ??
+      (async () => ({ segments })),
+  );
+  const retryTranscription = vi.fn(
+    overrides.retryTranscription as ConsultationChatApi['retryTranscription'] ??
+      (async () => ({ ...consultation, status: 'processing' as const })),
+  );
+  const getRecordingAudio = vi.fn(
+    overrides.getRecordingAudio as ConsultationChatApi['getRecordingAudio'] ??
+      (async () => ({
+        status: 200 as const,
+        blob: new Blob(['audio'], { type: 'audio/webm' }),
+        mimeType: 'audio/webm' as const,
+        acceptRanges: 'bytes',
+        contentRange: null,
+      })),
+  );
+  const api = {
+    getConsultation,
+    getRecordingStatus,
+    getTranscript,
+    retryTranscription,
+    getRecordingAudio,
+  } as unknown as ConsultationChatApi;
+  return {
+    api,
+    getConsultation,
+    getRecordingStatus,
+    getTranscript,
+    retryTranscription,
+    getRecordingAudio,
+  };
+}
+
+function renderScreen(
+  api: ConsultationChatApi,
+  options: {
+    audioFactory?: (src: string) => HTMLAudioElement;
+    revokeObjectUrl?: (url: string) => void;
+    pollIntervalMs?: number;
+  } = {},
+) {
+  return render(
+    <ConsultationChatScreen
+      consultationId={CONSULTATION_ID}
+      api={api}
+      pollIntervalMs={options.pollIntervalMs ?? 5}
+      audioFactory={options.audioFactory}
+      createObjectUrl={() => 'blob:transcript-audio'}
+      revokeObjectUrl={options.revokeObjectUrl}
+    />,
+  );
+}
+
+async function expectState(state: string) {
+  await waitFor(() => {
+    expect(document.querySelector(`main[data-chat-state="${state}"]`)).not.toBeNull();
+  });
+}
+
+function setNavigatorOnline(online: boolean): void {
+  Object.defineProperty(window.navigator, 'onLine', {
+    configurable: true,
+    get: () => online,
+  });
+}
+
+function emitConnectivity(online: boolean): void {
+  setNavigatorOnline(online);
+  window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+}
+
+beforeEach(() => {
+  seedFlow();
+  setNavigatorOnline(true);
+  delete document.documentElement.dataset.reduceMotion;
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  delete document.documentElement.dataset.reduceMotion;
+});
+
+describe('Consultation Chat transcript, playback, and transcription states (FEAT-003)', () => {
+  it('loads C-006, C-013, and C-015 then renders ordered speaker-labelled lines', async () => {
+    const { api, getConsultation, getRecordingStatus, getTranscript } = defaultApi();
+    renderScreen(api);
+
+    await expectState('transcript');
+    const lines = screen.getAllByRole('listitem');
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toHaveTextContent('Clinician');
+    expect(lines[0]).toHaveTextContent('00:42');
+    expect(lines[0]).toHaveTextContent('Take one tablet after breakfast.');
+    expect(lines[1]).toHaveTextContent('Patient');
+    expect(lines[1]).toHaveTextContent('Unclear');
+    expect(lines[1]).toHaveTextContent('...should I take the other one at night?');
+    expect(within(lines[1]).getByText(CHAT_UNCLEAR_NOTE)).toBeVisible();
+    expect(lines[2]).toHaveTextContent('Speaker unclear');
+    expect(lines[2]).toHaveTextContent('No words were recognized in this part.');
+    expect(screen.getByText(/6 min 12 sec/)).toBeVisible();
+
+    const expectedAuth: Partial<ConsultationAuth> = {
+      accessToken: 'signed-token',
+      sessionKey: 'session-key-1',
+    };
+    expect(getConsultation).toHaveBeenCalledWith(
+      CONSULTATION_ID,
+      expect.objectContaining({ auth: expect.objectContaining(expectedAuth) }),
+    );
+    expect(getRecordingStatus).toHaveBeenCalledTimes(1);
+    expect(getTranscript).toHaveBeenCalledTimes(1);
+  });
+
+  it('never writes transcript content to browser storage', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const { api } = defaultApi();
+    renderScreen(api);
+
+    await expectState('transcript');
+    const stored = setItem.mock.calls.map(([key, value]) => `${key}:${value}`).join('\n');
+    expect(stored).not.toContain('Take one tablet after breakfast');
+    expect(loadConsultationFlow()).toEqual({
+      consultationId: CONSULTATION_ID,
+      accessToken: 'signed-token',
+    });
+  });
+
+  it('polls a processing consultation with the Processing motion, then opens the transcript', async () => {
+    let calls = 0;
+    const { api, getTranscript } = defaultApi({
+      getConsultation: async () => {
+        calls += 1;
+        return calls < 3 ? { ...consultation, status: 'processing' as const } : consultation;
+      },
+      getTranscript: async () => {
+        if (calls < 3) throw httpError(409, 'Transcript is not ready yet.');
+        return { segments };
+      },
+    });
+    renderScreen(api);
+
+    await expectState('processing');
+    expect(screen.getByRole('heading', { name: 'Transcribing your recording' })).toBeVisible();
+    expect(screen.getByText('Transcribing')).toBeVisible();
+    expect(screen.getByText('Building the visit summary')).toBeVisible();
+    expect(screen.getByText('Writing the explanation')).toBeVisible();
+    expect(screen.getByText('Your explanation will appear here once the transcript is ready.')).toBeVisible();
+    expect(screen.queryByTestId('rive-motion')).not.toBeNull();
+
+    await expectState('transcript');
+    expect(getTranscript).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses the reduced-motion static frame instead of the Processing motion loop', async () => {
+    document.documentElement.dataset.reduceMotion = 'true';
+    const { api } = defaultApi({
+      getConsultation: async () => ({ ...consultation, status: 'processing' as const }),
+      getTranscript: async () => {
+        throw httpError(409, 'pending');
+      },
+    });
+    renderScreen(api, { pollIntervalMs: 500 });
+
+    await expectState('processing');
+    await waitFor(() => {
+      expect(document.querySelector('[data-processing-motion="static"]')).not.toBeNull();
+    });
+    expect(screen.queryByTestId('rive-motion')).toBeNull();
+  });
+
+  it('stops polling cleanly on unmount', async () => {
+    const getConsultation = vi.fn(
+      async () => ({ ...consultation, status: 'processing' as const }),
+    );
+    const { api } = defaultApi({
+      getConsultation,
+      getTranscript: async () => {
+        throw httpError(409, 'pending');
+      },
+    });
+    const view = renderScreen(api, { pollIntervalMs: 10 });
+    await expectState('processing');
+    await waitFor(() => expect(getConsultation.mock.calls.length).toBeGreaterThanOrEqual(2));
+
+    const callsAtUnmount = getConsultation.mock.calls.length;
+    view.unmount();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(getConsultation.mock.calls.length).toBe(callsAtUnmount);
+  });
+
+  it('plays a tapped line from startSeconds with pause, replay, end boundary, and cleanup', async () => {
+    const audios: FakeAudio[] = [];
+    const audioFactory = vi.fn((src: string) => {
+      const audio = new FakeAudio(src);
+      audio.play.mockImplementation(async () => undefined);
+      audios.push(audio);
+      return audio as unknown as HTMLAudioElement;
+    });
+    const revokeObjectUrl = vi.fn();
+    const { api, getRecordingAudio } = defaultApi();
+    const user = userEvent.setup();
+    const view = renderScreen(api, { audioFactory, revokeObjectUrl });
+
+    await expectState('transcript');
+    await user.click(
+      screen.getByRole('button', { name: /Take one tablet after breakfast/ }),
+    );
+    await waitFor(() => expect(screen.getByText('Playing from 00:42')).toBeVisible());
+    expect(getRecordingAudio).toHaveBeenCalledTimes(1);
+    expect(getRecordingAudio).toHaveBeenCalledWith(
+      CONSULTATION_ID,
+      expect.objectContaining({ auth: expect.objectContaining({ accessToken: 'signed-token' }) }),
+    );
+    expect(audios).toHaveLength(1);
+    expect(audios[0].src).toBe('blob:transcript-audio');
+    expect(audios[0].currentTime).toBe(42);
+    expect(audios[0].play).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Pause audio' }));
+    await waitFor(() => expect(screen.getByText('Paused at 00:42')).toBeVisible());
+    expect(audios[0].pause).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Play audio' }));
+    await waitFor(() => expect(screen.getByText('Playing from 00:42')).toBeVisible());
+    expect(audios[0].play).toHaveBeenCalledTimes(2);
+
+    await user.click(screen.getByRole('button', { name: 'Replay from 00:42' }));
+    await waitFor(() => expect(screen.getByText('Playing from 00:42')).toBeVisible());
+    expect(audios[0].currentTime).toBe(42);
+    expect(audios[0].play).toHaveBeenCalledTimes(3);
+
+    act(() => {
+      audios[0].currentTime = 55;
+      audios[0].emit('timeupdate');
+    });
+    await waitFor(() => expect(screen.getByText('Finished 00:42–00:55')).toBeVisible());
+    expect(audios[0].pause).toHaveBeenCalledTimes(2);
+
+    view.unmount();
+    expect(audios[0].pause).toHaveBeenCalledTimes(3);
+    expect(audios[0].removeAttribute).toHaveBeenCalledWith('src');
+    expect(revokeObjectUrl).toHaveBeenCalledWith('blob:transcript-audio');
+  });
+
+  it('waits for a tap when autoplay is blocked and replays a line from its start', async () => {
+    let blocked = true;
+    const audios: FakeAudio[] = [];
+    const audioFactory = vi.fn((src: string) => {
+      const audio = new FakeAudio(src);
+      audio.play.mockImplementation(async () => {
+        if (blocked) {
+          blocked = false;
+          throw new DOMException('blocked', 'NotAllowedError');
+        }
+      });
+      audios.push(audio);
+      return audio as unknown as HTMLAudioElement;
+    });
+    const { api } = defaultApi();
+    const user = userEvent.setup();
+    renderScreen(api, { audioFactory });
+
+    await expectState('transcript');
+    await user.click(
+      screen.getByRole('button', { name: /Take one tablet after breakfast/ }),
+    );
+    await waitFor(() =>
+      expect(screen.getByText('Audio is ready. Tap play to listen from 00:42')).toBeVisible(),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Play audio' }));
+    await waitFor(() => expect(screen.getByText('Playing from 00:42')).toBeVisible());
+  });
+
+  it('keeps transcript text visible and shows the exact notice when C-014 returns 410', async () => {
+    const getRecordingAudio = vi.fn(async () => {
+      throw new ApiError({
+        kind: 'http',
+        status: 410,
+        code: 'recording_expired',
+        message: RECORDING_AUDIO_EXPIRED_MESSAGE,
+        retryable: false,
+      });
+    });
+    const { api } = defaultApi({ getRecordingAudio });
+    const user = userEvent.setup();
+    renderScreen(api);
+
+    await expectState('transcript');
+    await user.click(
+      screen.getByRole('button', { name: /Take one tablet after breakfast/ }),
+    );
+    await waitFor(() => {
+      expect(
+        screen.getByText('Audio expired. The transcript is kept for 14 days.'),
+      ).toBeVisible();
+    });
+    expect(screen.getByText('Take one tablet after breakfast.')).toBeVisible();
+    expect(screen.getByText('...should I take the other one at night?')).toBeVisible();
+
+    await user.click(
+      screen.getByRole('button', { name: /should I take the other one at night/ }),
+    );
+    await waitFor(() => expect(getRecordingAudio).toHaveBeenCalledTimes(1));
+  });
+
+  it('shows the no-usable-speech state with retake and upload actions to the same consultation', async () => {
+    const { api } = defaultApi({
+      getConsultation: async () => ({ ...consultation, status: 'recording' as const }),
+      getRecordingStatus: async () => ({
+        recording: {
+          ...recording,
+          status: 'rejected' as const,
+          rejectionReason: 'no_speech' as const,
+        },
+      }),
+    });
+    renderScreen(api);
+
+    await expectState('no_usable_speech');
+    expect(screen.getByRole('heading', { name: CHAT_NO_SPEECH_TITLE })).toBeVisible();
+    expect(screen.getByText(/couldn't find usable speech/)).toBeVisible();
+    const retake = screen.getByRole('link', { name: 'Retake recording' });
+    const upload = screen.getByRole('link', { name: 'Upload another file' });
+    expect(retake).toHaveAttribute('href', RECORD_ROUTE);
+    expect(upload).toHaveAttribute('href', RECORD_ROUTE);
+    expect(screen.queryByRole('listitem')).toBeNull();
+    expect(loadConsultationFlow()).toEqual({
+      consultationId: CONSULTATION_ID,
+      accessToken: 'signed-token',
+    });
+  });
+
+  it('offers C-016 retry on provider failure and shows processing until the transcript is ready', async () => {
+    const retry = deferred<Consultation>();
+    let consultations = 0;
+    const { api, retryTranscription, getTranscript } = defaultApi({
+      getConsultation: async () => {
+        consultations += 1;
+        if (consultations === 1) return { ...consultation, status: 'failed' as const };
+        return consultation;
+      },
+      getTranscript: async () => {
+        if (consultations === 1) throw httpError(409, 'Provider unavailable.', true);
+        return { segments };
+      },
+      retryTranscription: () => retry.promise,
+    });
+    const user = userEvent.setup();
+    renderScreen(api);
+
+    await expectState('transcript_unavailable');
+    expect(
+      screen.getByRole('heading', { name: CHAT_TRANSCRIPT_UNAVAILABLE_TITLE }),
+    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Retry transcription' }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: CHAT_RETRYING_TRANSCRIPTION_STATUS }),
+      ).toBeDisabled(),
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(CHAT_RETRYING_TRANSCRIPTION_STATUS);
+    expect(retryTranscription).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      retry.resolve({ ...consultation, status: 'processing' });
+    });
+    await expectState('processing');
+    await expectState('transcript');
+    expect(getTranscript).toHaveBeenCalledTimes(2);
+  });
+
+  it('offers replacement recording when C-016 retry is refused', async () => {
+    const { api } = defaultApi({
+      getConsultation: async () => ({ ...consultation, status: 'failed' as const }),
+      getTranscript: async () => {
+        throw httpError(409, 'Provider unavailable.', true);
+      },
+      retryTranscription: async () => {
+        throw httpError(409, 'Retry not allowed.', false);
+      },
+    });
+    const user = userEvent.setup();
+    renderScreen(api);
+
+    await expectState('transcript_unavailable');
+    await user.click(screen.getByRole('button', { name: 'Retry transcription' }));
+    await expectState('retry_refused');
+    expect(screen.getByRole('heading', { name: "This transcript can't be retried" })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Retake recording' })).toHaveAttribute(
+      'href',
+      RECORD_ROUTE,
+    );
+    expect(screen.getByRole('link', { name: 'Upload another file' })).toHaveAttribute(
+      'href',
+      RECORD_ROUTE,
+    );
+  });
+
+  it('shows expired, error with retry and Settings link, and missing-link treatments', async () => {
+    const expiredApi = defaultApi({
+      getConsultation: async () => {
+        throw httpError(410, 'Expired');
+      },
+    });
+    const first = renderScreen(expiredApi.api);
+    await expectState('expired');
+    expect(screen.getByRole('heading', { name: 'This link has expired' })).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Start a consultation' })).toHaveAttribute('href', '/');
+    first.unmount();
+
+    seedFlow();
+    let failed = true;
+    const retryApi = defaultApi({
+      getConsultation: async () => {
+        if (failed) {
+          failed = false;
+          throw httpError(500, 'Server error', true);
+        }
+        return consultation;
+      },
+    });
+    const user = userEvent.setup();
+    const second = renderScreen(retryApi.api);
+    await expectState('error');
+    expect(screen.getByRole('link', { name: 'Open Settings' })).toHaveAttribute(
+      'href',
+      '/settings',
+    );
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await expectState('transcript');
+    second.unmount();
+
+    sessionStorage.clear();
+    const missingApi = defaultApi();
+    renderScreen(missingApi.api);
+    await expectState('error');
+    expect(screen.getByText(/couldn't find this consultation's link/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+  });
+
+  it('hides transcript content while offline and reloads it when the connection returns', async () => {
+    let reloads = 0;
+    const { api, getConsultation } = defaultApi({
+      getConsultation: async () => {
+        reloads += 1;
+        return consultation;
+      },
+    });
+    renderScreen(api);
+
+    await expectState('transcript');
+    expect(screen.getByText('Take one tablet after breakfast.')).toBeVisible();
+
+    act(() => {
+      emitConnectivity(false);
+    });
+    await expectState('offline');
+    expect(screen.getByText("You're offline")).toBeVisible();
+    expect(screen.queryByText('Take one tablet after breakfast.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled();
+
+    act(() => {
+      emitConnectivity(true);
+    });
+    await expectState('transcript');
+    expect(screen.getByText('Take one tablet after breakfast.')).toBeVisible();
+    expect(reloads).toBe(2);
+    expect(getConsultation).toHaveBeenCalledTimes(2);
+  });
+});

@@ -4,19 +4,25 @@ import type {
   ClientRecording,
   ClinicianConsentMethod,
   ConsentRecord,
+  Consultation,
   ConsultationAuth,
+  ConsultationStatus,
   GetConsentResponse,
   GetRecordingStatusResponse,
+  GetTranscriptResponse,
   StartConsultationResponse,
+  TranscriptSegment,
+  TranscriptSpeaker,
   UploadRecordingInput,
   UploadRecordingResponse,
 } from './types';
 
 /**
- * Typed HTTP client for the frozen MedClarity contracts used by the consent and recording
- * flows.
+ * Typed HTTP client for the frozen MedClarity contracts used by the consent, recording, and
+ * transcript flows.
  *
- * Anchors: C-004, C-008-C-014, FEAT-001, FEAT-002, NFR-015, NFR-020, NFR-021, NFR-035.
+ * Anchors: C-004, C-006, C-008-C-016, FEAT-001, FEAT-002, FEAT-003, NFR-015, NFR-020, NFR-021,
+ * NFR-035.
  */
 
 export const DEFAULT_API_BASE_URL = 'http://localhost:8000';
@@ -42,6 +48,17 @@ const RECORDING_REJECTION_REASONS = [
   'unsupported_format',
   'upload_failed',
 ] as const;
+const CONSULTATION_STATUSES = [
+  'consent_pending',
+  'recording',
+  'processing',
+  'ready',
+  'failed',
+  'deleted',
+] as const;
+const TRANSCRIPT_SPEAKERS = ['clinician', 'patient', 'unclear'] as const;
+const MAX_TRANSCRIPT_SECONDS = 600;
+const MAX_TRANSCRIPT_TEXT_LENGTH = 4000;
 const MAX_RECORDING_DURATION_SECONDS = 600;
 const MAX_RECORDING_SIZE_BYTES = 26214400;
 
@@ -82,7 +99,15 @@ export interface GetConsentOptions extends RequestOptions {
   auth: ConsultationAuth;
 }
 
+export interface GetConsultationOptions extends RequestOptions {
+  auth: ConsultationAuth;
+}
+
 export interface GetRecordingStatusOptions extends RequestOptions {
+  auth: ConsultationAuth;
+}
+
+export interface GetTranscriptOptions extends RequestOptions {
   auth: ConsultationAuth;
 }
 
@@ -126,6 +151,10 @@ export interface MedClarityApiClientOptions {
 
 export interface MedClarityApi {
   startConsultation(sessionKey: string, options?: RequestOptions): Promise<StartConsultationResponse>;
+  getConsultation(
+    consultationId: string,
+    options: GetConsultationOptions,
+  ): Promise<Consultation>;
   getConsent(
     consultationId: string,
     options: GetConsentOptions,
@@ -146,6 +175,15 @@ export interface MedClarityApi {
     auth: ConsultationAuth,
     options?: RequestOptions,
   ): Promise<ConsentRecord>;
+  getTranscript(
+    consultationId: string,
+    options: GetTranscriptOptions,
+  ): Promise<GetTranscriptResponse>;
+  retryTranscription(
+    consultationId: string,
+    auth: ConsultationAuth,
+    options?: RequestOptions,
+  ): Promise<Consultation>;
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
@@ -196,21 +234,83 @@ function parseConsentRecord(value: unknown): ConsentRecord {
   return value;
 }
 
+function isConsultationStatus(value: unknown): value is ConsultationStatus {
+  return (
+    typeof value === 'string' &&
+    (CONSULTATION_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+function isConsultation(value: unknown): value is Consultation {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    isConsultationStatus(value.status) &&
+    typeof value.createdAt === 'string' &&
+    typeof value.updatedAt === 'string' &&
+    (value.followUpDate === null || typeof value.followUpDate === 'string') &&
+    typeof value.retentionExpiresAt === 'string'
+  );
+}
+
+function parseConsultation(value: unknown): Consultation {
+  if (!isConsultation(value)) {
+    throw invalidResponse('The consultation response did not match the contract.');
+  }
+  return value;
+}
+
 function parseStartResponse(value: unknown): StartConsultationResponse {
-  if (!isRecord(value) || !isRecord(value.consultation) || typeof value.accessToken !== 'string') {
+  if (!isRecord(value) || !isConsultation(value.consultation) || typeof value.accessToken !== 'string') {
     throw invalidResponse('The consultation start response did not match the contract.');
   }
-  const consultation = value.consultation;
-  if (
-    typeof consultation.id !== 'string' ||
-    typeof consultation.status !== 'string' ||
-    typeof consultation.createdAt !== 'string' ||
-    typeof consultation.updatedAt !== 'string' ||
-    typeof consultation.retentionExpiresAt !== 'string'
-  ) {
-    throw invalidResponse('The consultation start response did not match the contract.');
+  return { consultation: value.consultation, accessToken: value.accessToken };
+}
+
+function isTranscriptSpeaker(value: unknown): value is TranscriptSpeaker {
+  return (
+    typeof value === 'string' &&
+    (TRANSCRIPT_SPEAKERS as readonly string[]).includes(value)
+  );
+}
+
+function isTranscriptSegment(value: unknown): value is TranscriptSegment {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.consultationId === 'string' &&
+    typeof value.recordingId === 'string' &&
+    isTranscriptSpeaker(value.speaker) &&
+    typeof value.startSeconds === 'number' &&
+    Number.isFinite(value.startSeconds) &&
+    value.startSeconds >= 0 &&
+    value.startSeconds <= MAX_TRANSCRIPT_SECONDS &&
+    typeof value.endSeconds === 'number' &&
+    Number.isFinite(value.endSeconds) &&
+    value.endSeconds >= 0 &&
+    value.endSeconds <= MAX_TRANSCRIPT_SECONDS &&
+    typeof value.text === 'string' &&
+    value.text.length <= MAX_TRANSCRIPT_TEXT_LENGTH &&
+    typeof value.confidence === 'number' &&
+    Number.isFinite(value.confidence) &&
+    value.confidence >= 0 &&
+    value.confidence <= 1 &&
+    typeof value.unclear === 'boolean' &&
+    typeof value.createdAt === 'string'
+  );
+}
+
+function parseGetTranscriptResponse(value: unknown): GetTranscriptResponse {
+  if (!isRecord(value) || !Array.isArray(value.segments)) {
+    throw invalidResponse('The transcript response did not match the contract.');
   }
-  return value as unknown as StartConsultationResponse;
+  if (!value.segments.every(isTranscriptSegment)) {
+    throw invalidResponse('The transcript response did not match the contract.');
+  }
+  // The contract orders segments by startSeconds ascending; keep that guarantee for display
+  // even if a proxy or test double returns ties or reordered items.
+  const segments = [...value.segments].sort((left, right) => left.startSeconds - right.startSeconds);
+  return { segments };
 }
 
 function parseGetConsentResponse(value: unknown): GetConsentResponse {
@@ -419,6 +519,55 @@ export class MedClarityApiClient implements MedClarityApi, RecordingApi {
     );
     if (!result.ok) throw toHttpError(result.status, result.body);
     return parseStartResponse(result.body);
+  }
+
+  async getConsultation(
+    consultationId: string,
+    options: GetConsultationOptions,
+  ): Promise<Consultation> {
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}`,
+      {
+        method: 'GET',
+        headers: this.consultationHeaders(options.auth),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseConsultation(result.body);
+  }
+
+  async getTranscript(
+    consultationId: string,
+    options: GetTranscriptOptions,
+  ): Promise<GetTranscriptResponse> {
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/transcript`,
+      {
+        method: 'GET',
+        headers: this.consultationHeaders(options.auth),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseGetTranscriptResponse(result.body);
+  }
+
+  async retryTranscription(
+    consultationId: string,
+    auth: ConsultationAuth,
+    options: RequestOptions = {},
+  ): Promise<Consultation> {
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/transcription/retry`,
+      {
+        method: 'POST',
+        headers: this.consultationHeaders(auth),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseConsultation(result.body);
   }
 
   async getConsent(
