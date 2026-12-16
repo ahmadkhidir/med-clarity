@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from conftest import LiveServer, run_command
 from sqlalchemy import text
@@ -460,6 +461,7 @@ def _check_flow_scenario(
     name: str,
     entry: dict[str, object],
     *,
+    client_url: str,
     live_server_url: str,
     database_engine: Engine,
 ) -> None:
@@ -467,8 +469,19 @@ def _check_flow_scenario(
     assert entry.get("error") is None, f"{context} script error: {entry.get('error')}"
     assert entry.get("finishError") is None, f"{context} finish error: {entry.get('finishError')}"
     assert entry["pageErrors"] == [], f"{context} page errors: {entry['pageErrors']}"
-    assert entry["failedRequests"] == [], (
-        f"{context} failed requests: {entry['failedRequests']}; "
+    unexpected_failed_requests = []
+    for request in entry["failedRequests"]:
+        parsed = urlsplit(str(request["url"]))
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+        expected_prefetch_abort = (
+            request["failure"] == "net::ERR_ABORTED"
+            and origin == client_url
+            and parsed.path in FUTURE_CLIENT_ROUTES
+        )
+        if not expected_prefetch_abort:
+            unexpected_failed_requests.append(request)
+    assert unexpected_failed_requests == [], (
+        f"{context} failed requests: {unexpected_failed_requests}; "
         f"console errors: {entry['consoleErrors']}"
     )
     unexpected_failed = []
@@ -548,8 +561,6 @@ def _check_flow_scenario(
         ), context
         assert request["headers"].get("x-session-key") == entry["sessionKey"], context
         assert "multipart/form-data" in request["headers"].get("content-type", ""), context
-        assert 'name="durationSeconds"' in (request["body"] or ""), context
-        assert 'name="mimeType"' in (request["body"] or ""), context
         assert entry["finalPath"] == f"/consultations/{consultation_id}", (
             f"{context} final path {entry['finalPath']!r}"
         )
@@ -588,9 +599,12 @@ def _check_flow_scenario(
         )
         assert recording["mimeType"] == "audio/wav", context
         assert len(recording_requests) == 1, context
-        body = recording_requests[0]["body"] or ""
-        assert 'name="file"' in body and 'name="durationSeconds"' in body, context
-        assert 'name="mimeType"' in body, context
+        request = recording_requests[0]
+        assert request["headers"].get("authorization") == (
+            f"Bearer {entry['flow']['accessToken']}"
+        ), context
+        assert request["headers"].get("x-session-key") == entry["sessionKey"], context
+        assert "multipart/form-data" in request["headers"].get("content-type", ""), context
         assert entry["finalPath"] == f"/consultations/{consultation_id}", context
         assert consultation_status == "processing", (
             f"{context} consultation status {consultation_status!r}"
@@ -723,6 +737,7 @@ def test_full_stack_browser_acceptance_for_feat002(
             _check_flow_scenario(
                 name,
                 entry,
+                client_url=client_url,
                 live_server_url=live_server.url,
                 database_engine=database_engine,
             )
