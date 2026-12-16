@@ -46,6 +46,7 @@ from app.db.session import (
     session_scope,
 )
 from app.jobs.clock import Clock, SystemClock
+from app.jobs.extraction import enqueue_visit_extraction
 from app.models.consultation import ConsentRecord, Consultation
 from app.models.recording import Recording, TranscriptSegment
 from app.models.transcription import TranscriptionJob
@@ -59,6 +60,7 @@ from app.services.transcription.normalization import (
 logger = logging.getLogger("medclarity.transcription")
 
 AUDIO_RETENTION = timedelta(hours=24)  # NFR-035
+_TRANSCRIPTION_KEY_FILTER = TranscriptionJob.idempotency_key.like("transcription:%")
 _MISSING_OBJECT_CODES = frozenset({"NoSuchKey", "404", "NotFound"})
 _TERMINAL_JOB_STATUSES = frozenset({"completed", "dead_letter", "cancelled"})
 
@@ -196,7 +198,8 @@ class TranscriptionWorker:
             now = self._now()
             with session_scope(self._session_factory) as session:
                 statement = select(TranscriptionJob).where(
-                    TranscriptionJob.idempotency_key == idempotency_key
+                    TranscriptionJob.idempotency_key == idempotency_key,
+                    _TRANSCRIPTION_KEY_FILTER,
                 )
                 job = session.scalar(_lock_statement(session, statement))
                 if job is None:
@@ -224,6 +227,7 @@ class TranscriptionWorker:
                 statement = (
                     select(TranscriptionJob)
                     .where(
+                        _TRANSCRIPTION_KEY_FILTER,
                         or_(
                             and_(
                                 TranscriptionJob.status.in_(("queued", "failed")),
@@ -488,6 +492,11 @@ class TranscriptionWorker:
             recording.expires_at = now + AUDIO_RETENTION
             consultation.status = "processing"
             consultation.updated_at = now
+            enqueue_visit_extraction(
+                session,
+                consultation_id=consultation.id,
+                now=now,
+            )
             job.status = "completed"
             job.outcome = "transcribed"
             job.last_error_code = None

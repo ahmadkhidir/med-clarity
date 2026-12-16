@@ -6,6 +6,7 @@ from app.models.audit import AuditEvent
 from app.models.consultation import AccessLink, ConsentRecord, Consultation
 from app.models.conversation import Message, MessageCitation
 from app.models.explanation import Explanation, ExplanationCitation, ExplanationStatement
+from app.models.extraction import ExtractionJob, VisitExtractionJob
 from app.models.medicine import MedicineCheck, MedicineReference
 from app.models.preference import Preference
 from app.models.recording import Recording, TranscriptSegment
@@ -20,6 +21,7 @@ __all__ = [
     "Explanation",
     "ExplanationCitation",
     "ExplanationStatement",
+    "ExtractionJob",
     "MedicineCheck",
     "MedicineReference",
     "Message",
@@ -30,5 +32,6 @@ __all__ = [
     "SummarySource",
     "TranscriptSegment",
     "TranscriptionJob",
+    "VisitExtractionJob",
     "VisitSummary",
 ]
