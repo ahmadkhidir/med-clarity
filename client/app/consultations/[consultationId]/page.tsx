@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: 'Consultation',
 };
 
-/** Consultation Chat route `/consultations/:consultationId` (screen 04-consultation-chat, FEAT-003). */
+/** Consultation Chat route `/consultations/:consultationId` (screen 04-consultation-chat, FEAT-003-FEAT-005). */
 export default async function ConsultationChatPage({
   params,
 }: {

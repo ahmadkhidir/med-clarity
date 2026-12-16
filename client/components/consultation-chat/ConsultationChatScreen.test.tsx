@@ -7,6 +7,9 @@ import type {
   ClientRecording,
   Consultation,
   ConsultationAuth,
+  Explanation,
+  ExplanationCitation,
+  ExplanationStatementWithCitations,
   TranscriptSegment,
   VisitSummary,
   VisitSummaryItem,
@@ -278,6 +281,24 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
     overrides.retrySummary as ConsultationChatApi['retrySummary'] ??
       (async () => ({ ...consultation, status: 'processing' as const })),
   );
+  const pendingExplanation = () =>
+    Promise.reject(
+      new ApiError({
+        kind: 'http',
+        status: 409,
+        code: 'explanation_pending',
+        message: 'Explanation is still generating.',
+        retryable: false,
+      }),
+    );
+  const getExplanation = vi.fn(
+    overrides.getExplanation as ConsultationChatApi['getExplanation'] ??
+      pendingExplanation,
+  );
+  const retryExplanation = vi.fn(
+    overrides.retryExplanation as ConsultationChatApi['retryExplanation'] ??
+      (async () => ({ ...consultation, status: 'processing' as const })),
+  );
   const getRecordingAudio = vi.fn(
     overrides.getRecordingAudio as ConsultationChatApi['getRecordingAudio'] ??
       (async () => ({
@@ -296,6 +317,8 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
     deleteConsultation,
     getVisitSummary,
     retrySummary,
+    getExplanation,
+    retryExplanation,
     getRecordingAudio,
   } as unknown as ConsultationChatApi;
   return {
@@ -307,6 +330,8 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
     deleteConsultation,
     getVisitSummary,
     retrySummary,
+    getExplanation,
+    retryExplanation,
     getRecordingAudio,
   };
 }
@@ -1227,3 +1252,372 @@ describe('Consultation Chat offline and deletion follow-ups (C-007, screen 04-co
     );
   });
 });
+
+const explanation: Explanation = {
+  id: 'explanation-1',
+  consultationId: CONSULTATION_ID,
+  language: 'en-NG',
+  status: 'ready',
+  createdAt: '2026-12-14T10:07:00Z',
+  updatedAt: '2026-12-14T10:07:30Z',
+};
+
+function explanationCitation(
+  id: string,
+  statementId: string,
+  overrides: Partial<ExplanationCitation> = {},
+): ExplanationCitation {
+  return {
+    id,
+    statementId,
+    segmentId: 'seg-1',
+    medicineReferenceId: null,
+    referenceField: null,
+    quote: 'Take one tablet after breakfast.',
+    quoteTranslation: null,
+    quoteLanguage: 'en-NG',
+    createdAt: '2026-12-14T10:07:30Z',
+    quoteStartSeconds: 42,
+    ...overrides,
+  };
+}
+
+const explanationStatements: ExplanationStatementWithCitations[] = [
+  {
+    id: 'statement-condition',
+    explanationId: 'explanation-1',
+    section: 'condition',
+    text: 'Your blood pressure is higher than normal today.',
+    position: 0,
+    createdAt: '2026-12-14T10:07:30Z',
+    citations: [explanationCitation('citation-condition', 'statement-condition')],
+  },
+  {
+    id: 'statement-medicine',
+    explanationId: 'explanation-1',
+    section: 'medicines',
+    text: 'Norvasc (generic: Amlodipine) - take one tablet after breakfast.',
+    position: 0,
+    createdAt: '2026-12-14T10:07:30Z',
+    citations: [
+      explanationCitation('citation-medicine-transcript', 'statement-medicine'),
+      explanationCitation('citation-medicine-reference', 'statement-medicine', {
+        segmentId: null,
+        medicineReferenceId: 'ref-1',
+        referenceField: 'warnings',
+        quote: 'Take with food.',
+        quoteLanguage: null,
+        quoteStartSeconds: null,
+      }),
+    ],
+  },
+  {
+    id: 'statement-warning',
+    explanationId: 'explanation-1',
+    section: 'warning_signs',
+    text: 'Return right away if you feel dizzy or have chest pain.',
+    position: 0,
+    createdAt: '2026-12-14T10:07:30Z',
+    citations: [explanationCitation('citation-warning', 'statement-warning')],
+  },
+];
+
+function explanationPendingError(): ApiError {
+  return new ApiError({
+    kind: 'http',
+    status: 409,
+    code: 'explanation_pending',
+    message: 'Explanation is still generating.',
+    retryable: false,
+  });
+}
+
+function explanationFailedError(): ApiError {
+  return new ApiError({
+    kind: 'http',
+    status: 409,
+    code: 'explanation_failed',
+    message: 'Explanation generation failed.',
+    retryable: true,
+  });
+}
+
+describe('Consultation Chat grounded explanation states (FEAT-005, C-018, C-020)', () => {
+  it('keeps the visit summary visible with the pending notice while the explanation is pending', async () => {
+    const { api, getExplanation } = defaultApi({
+      getVisitSummary: async () => ({ summary, items: richSummaryItems }),
+    });
+    const user = userEvent.setup();
+    renderScreen(api);
+
+    await expectState('visit_summary');
+    await waitFor(() =>
+      expect(document.querySelector('main')?.getAttribute('data-explanation-state')).toBe(
+        'pending',
+      ),
+    );
+    expect(screen.getByText('Writing your explanation')).toBeVisible();
+    expect(screen.getByText('The visit summary stays below until it is ready.')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Explanation' })).toBeNull();
+    expect(screen.getByText('Norvasc (generic: Amlodipine)')).toBeVisible();
+    expect(screen.getByText('Dose unconfirmed')).toBeVisible();
+    await waitFor(() => expect(getExplanation).toHaveBeenCalledTimes(1));
+    expect(getExplanation).toHaveBeenCalledWith(
+      CONSULTATION_ID,
+      expect.objectContaining({
+        auth: { accessToken: 'signed-token', sessionKey: 'session-key-1' },
+      }),
+    );
+    await openTranscriptTab(user);
+    expect(screen.getByText('Take one tablet after breakfast.')).toBeVisible();
+    await user.click(screen.getByRole('tab', { name: 'Explanation' }));
+    await expectState('visit_summary');
+    expect(screen.getByText('Writing your explanation')).toBeVisible();
+  });
+
+  it('replaces the visit summary with sections, statements, citations, and empty-section copy', async () => {
+    const { api } = defaultApi({
+      getVisitSummary: async () => ({ summary, items: richSummaryItems }),
+      getExplanation: async () => ({ explanation, statements: explanationStatements }),
+    });
+    const user = userEvent.setup();
+    renderScreen(api);
+
+    await expectState('explanation');
+    expect(screen.queryByRole('heading', { name: 'Visit summary' })).toBeNull();
+    expect(screen.queryByText('Writing your explanation')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Explanation' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByRole('tab', { name: 'Transcript' })).toBeVisible();
+    expect(screen.queryByRole('textbox')).toBeNull();
+
+    const headings = Array.from(
+      document.querySelectorAll('[data-explanation="ready"] h3'),
+    ).map((heading) => heading.textContent);
+    expect(headings).toEqual(['Condition', 'Tests', 'Medicines', 'Follow-up', 'Warning signs']);
+    expect(screen.getByText('Your blood pressure is higher than normal today.')).toBeVisible();
+    expect(
+      screen.getByText('Norvasc (generic: Amlodipine) - take one tablet after breakfast.'),
+    ).toBeVisible();
+    expect(screen.getByText('The visit did not cover tests.')).toBeVisible();
+    expect(screen.queryByText('No medicine was mentioned.')).toBeNull();
+    expect(screen.getByText('The visit did not cover follow-up.')).toBeVisible();
+    expect(screen.getByText('General medicine information')).toBeVisible();
+    expect(screen.getByText('Take with food.')).toBeVisible();
+    expect(screen.getAllByText('Take one tablet after breakfast.').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-explanation-citation]')).toHaveLength(4);
+
+    // Explanation content stays out of browser storage (FEAT-005, NFR-020).
+    expect(sessionStorage.getItem('medclarity.consultationFlow')).not.toContain(
+      'blood pressure',
+    );
+    expect(localStorage.getItem(SESSION_KEY_STORAGE_KEY)).toBe('session-key-1');
+
+    const transcriptCitation = document.querySelector(
+      '[data-explanation-citation="citation-medicine-transcript"]',
+    ) as HTMLButtonElement;
+    await user.click(transcriptCitation);
+    const dialog = screen.getByRole('dialog', { name: 'Source in transcript' });
+    expect(within(dialog).getByText('Take one tablet after breakfast.')).toBeVisible();
+    expect(within(dialog).getByText('00:42')).toBeVisible();
+    await waitFor(() =>
+      expect(within(dialog).getByText('Audio is ready to play')).toBeVisible(),
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Play segment (00:42)' }));
+    await waitFor(() => expect(within(dialog).getByText('Playing from 00:42')).toBeVisible());
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens reference citation evidence as general medicine information with no audio controls', async () => {
+    const { api, getRecordingAudio } = defaultApi({
+      getVisitSummary: async () => ({ summary, items: richSummaryItems }),
+      getExplanation: async () => ({ explanation, statements: explanationStatements }),
+    });
+    const user = userEvent.setup();
+    renderScreen(api);
+
+    await expectState('explanation');
+    const referenceCitation = document.querySelector(
+      '[data-explanation-citation="citation-medicine-reference"]',
+    ) as HTMLButtonElement;
+    await user.click(referenceCitation);
+
+    const dialog = screen.getByRole('dialog', { name: 'General medicine information' });
+    expect(within(dialog).getByText('Take with food.')).toBeVisible();
+    expect(within(dialog).queryByText('00:42')).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: /Play segment/ })).toBeNull();
+    expect(within(dialog).queryByText(/Audio expired/)).toBeNull();
+    expect(getRecordingAudio).not.toHaveBeenCalled();
+  });
+
+  it('shows audio-expired copy for a transcript citation without hiding its quote or timestamp', async () => {
+    const { api } = defaultApi({
+      getVisitSummary: async () => ({ summary, items: richSummaryItems }),
+      getExplanation: async () => ({ explanation, statements: explanationStatements }),
+      getRecordingAudio: async () => {
+        throw httpError(410, 'Recording audio expired.');
+      },
+    });
+    const user = userEvent.setup();
+    renderScreen(api);
+
+    await expectState('explanation');
+    await user.click(
+      document.querySelector(
+        '[data-explanation-citation="citation-condition"]',
+      ) as HTMLButtonElement,
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Source in transcript' });
+    await waitFor(() =>
+      expect(
+        within(dialog).getByText(RECORDING_AUDIO_EXPIRED_MESSAGE),
+      ).toBeVisible(),
+    );
+    expect(within(dialog).getByText('Take one tablet after breakfast.')).toBeVisible();
+    expect(within(dialog).getByText('00:42')).toBeVisible();
+    expect(within(dialog).queryByRole('button', { name: /Play segment/ })).toBeNull();
+  });
+
+  it('shows the failed notice above the visit summary and retries through C-020 back to pending and repeated failure', async () => {
+    let explanationCalls = 0;
+    const getExplanation = vi.fn(async () => {
+      explanationCalls += 1;
+      if (explanationCalls === 1) throw explanationFailedError();
+      if (explanationCalls === 2) throw explanationPendingError();
+      throw explanationFailedError();
+    });
+    const retryExplanation = vi.fn(async () => ({
+      ...consultation,
+      status: 'processing' as const,
+    }));
+    const { api } = defaultApi({
+      getVisitSummary: async () => ({ summary, items: richSummaryItems }),
+      getExplanation,
+      retryExplanation,
+    });
+    const user = userEvent.setup();
+    renderScreen(api, { pollIntervalMs: 30 });
+
+    await expectState('visit_summary');
+    await waitFor(() =>
+      expect(document.querySelector('main')?.getAttribute('data-explanation-state')).toBe(
+        'failed',
+      ),
+    );
+    expect(screen.getByRole('heading', { name: 'Explanation unavailable' })).toBeVisible();
+    expect(
+      screen.getByText('The visit summary stays below. Try again to see the explanation.'),
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Retry explanation' })).toBeEnabled();
+    expect(screen.getByText('Norvasc (generic: Amlodipine)')).toBeVisible();
+    expect(screen.queryByText(/blood pressure is higher than normal/)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Retry explanation' }));
+    await waitFor(() => expect(retryExplanation).toHaveBeenCalledTimes(1));
+    expect(retryExplanation).toHaveBeenCalledWith(
+      CONSULTATION_ID,
+      expect.objectContaining({ accessToken: 'signed-token' }),
+      expect.anything(),
+    );
+    await waitFor(() =>
+      expect(document.querySelector('main')?.getAttribute('data-explanation-state')).toBe(
+        'pending',
+      ),
+    );
+    expect(screen.getByText('Writing your explanation')).toBeVisible();
+
+    // The repeated failure returns the explanation to failed with no partial statements.
+    await waitFor(
+      () =>
+        expect(document.querySelector('main')?.getAttribute('data-explanation-state')).toBe(
+          'failed',
+        ),
+      { timeout: 2000 },
+    );
+    expect(screen.getByText('Norvasc (generic: Amlodipine)')).toBeVisible();
+    expect(screen.queryByText(/blood pressure is higher than normal/)).toBeNull();
+  });
+
+  it('polls a pending explanation until it becomes ready', async () => {
+    let explanationCalls = 0;
+    const getExplanation = vi.fn(async () => {
+      explanationCalls += 1;
+      if (explanationCalls === 1) throw explanationPendingError();
+      return { explanation, statements: explanationStatements };
+    });
+    const { api } = defaultApi({
+      getVisitSummary: async () => ({ summary, items: richSummaryItems }),
+      getExplanation,
+    });
+    renderScreen(api, { pollIntervalMs: 10 });
+
+    await expectState('explanation');
+    expect(screen.getByText('Your blood pressure is higher than normal today.')).toBeVisible();
+    expect(getExplanation).toHaveBeenCalledTimes(2);
+  });
+
+  it('surfaces an explanation load failure with the inline Error retry and Settings link', async () => {
+    const { api } = defaultApi({
+      getVisitSummary: async () => ({ summary, items: richSummaryItems }),
+      getExplanation: async () => {
+        throw httpError(500, 'Server error.', true);
+      },
+    });
+    const user = userEvent.setup();
+    renderScreen(api);
+
+    await expectState('error');
+    expect(
+      screen.getByRole('heading', { name: "We couldn't open this consultation" }),
+    ).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Open Settings' })).toHaveAttribute(
+      'href',
+      '/settings',
+    );
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+  });
+
+  it('does not request C-018 when the ready summary has zero items (no clinician instructions)', async () => {
+    const { api, getExplanation } = defaultApi();
+    renderScreen(api);
+
+    await expectState('no_instructions');
+    expect(getExplanation).not.toHaveBeenCalled();
+    expect(screen.getByText(SUMMARY_NO_INSTRUCTIONS_MESSAGE)).toBeVisible();
+  });
+
+  it('clears explanation content when offline and reloads it when the connection returns', async () => {
+    let loads = 0;
+    const { api, getExplanation } = defaultApi({
+      getConsultation: async () => {
+        loads += 1;
+        return consultation;
+      },
+      getVisitSummary: async () => ({ summary, items: richSummaryItems }),
+      getExplanation: async () => ({ explanation, statements: explanationStatements }),
+    });
+    renderScreen(api);
+
+    await expectState('explanation');
+    expect(screen.getByText('Your blood pressure is higher than normal today.')).toBeVisible();
+
+    act(() => {
+      emitConnectivity(false);
+    });
+    await expectState('offline');
+    expect(screen.queryByText('Your blood pressure is higher than normal today.')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
+
+    act(() => {
+      emitConnectivity(true);
+    });
+    await expectState('explanation');
+    expect(screen.getByText('Your blood pressure is higher than normal today.')).toBeVisible();
+    expect(loads).toBe(2);
+    expect(getExplanation).toHaveBeenCalledTimes(2);
+  });
+});
+
