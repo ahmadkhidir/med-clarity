@@ -30,12 +30,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.state.settings = resolved_settings
 
-    # Last added middleware is outermost: correlation context wraps request logging so every
-    # access log and error envelope sees the same correlation ID, while CORS wraps the router so
-    # its headers apply to route responses and preflights are still logged.
-    configure_cors(application, resolved_settings)
+    # Last added middleware is outermost. CORS must wrap the correlation middleware so CORS headers
+    # are applied to the fallback 500 envelope built there (NFR-017); correlation context wraps
+    # request logging so every access log sees the same correlation ID.
     application.add_middleware(RequestLoggingMiddleware)
     application.add_middleware(CorrelationIdMiddleware)
+    configure_cors(application, resolved_settings)
 
     register_exception_handlers(application)
     application.include_router(api_router)

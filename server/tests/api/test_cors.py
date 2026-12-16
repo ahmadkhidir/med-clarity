@@ -110,6 +110,51 @@ def test_production_without_allowlist_fails_closed(monkeypatch: pytest.MonkeyPat
     assert "access-control-allow-origin" not in preflight.headers
 
 
+def test_unhandled_exception_keeps_cors_headers_for_allowed_origin() -> None:
+    """CORS wraps the fallback 500 envelope and its correlation header (C-004, NFR-017)."""
+    settings = Settings(_env_file=None, cors_allowed_origins=[CLIENT_ORIGIN])
+    application = create_app(settings)
+
+    @application.get("/probe/explode")
+    async def explode() -> dict[str, str]:
+        raise RuntimeError("CORS_500_SECRET_EXCEPTION")
+
+    with TestClient(application, raise_server_exceptions=False) as client:
+        response = client.get(
+            "/probe/explode",
+            headers={"Origin": CLIENT_ORIGIN, "X-Correlation-ID": "corr-cors-500"},
+        )
+
+    assert response.status_code == 500
+    assert response.headers["access-control-allow-origin"] == CLIENT_ORIGIN
+    assert response.headers["access-control-allow-credentials"] == "true"
+    assert response.headers["x-correlation-id"] == "corr-cors-500"
+    body = response.json()
+    assert body["error"]["code"] == "internal_error"
+    assert body["error"]["correlationId"] == "corr-cors-500"
+    assert "CORS_500_SECRET_EXCEPTION" not in response.text
+
+
+def test_unhandled_exception_omits_cors_headers_for_disallowed_origin() -> None:
+    settings = Settings(_env_file=None, cors_allowed_origins=[CLIENT_ORIGIN])
+    application = create_app(settings)
+
+    @application.get("/probe/explode")
+    async def explode() -> dict[str, str]:
+        raise RuntimeError("CORS_500_SECRET_EXCEPTION")
+
+    with TestClient(application, raise_server_exceptions=False) as client:
+        response = client.get(
+            "/probe/explode",
+            headers={"Origin": DISALLOWED_ORIGIN, "X-Correlation-ID": "corr-cors-evil-500"},
+        )
+
+    assert response.status_code == 500
+    assert "access-control-allow-origin" not in response.headers
+    assert response.headers["x-correlation-id"] == "corr-cors-evil-500"
+    assert response.json()["error"]["correlationId"] == "corr-cors-evil-500"
+
+
 def test_cors_allowlist_rejects_wildcard() -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, cors_allowed_origins=["*"])
