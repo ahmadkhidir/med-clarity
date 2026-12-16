@@ -10,6 +10,7 @@ from fastapi import FastAPI
 
 from app.api.router import api_router
 from app.core.config import Settings, get_settings
+from app.core.cors import configure_cors
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import CorrelationIdMiddleware, RequestLoggingMiddleware
@@ -30,7 +31,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.settings = resolved_settings
 
     # Last added middleware is outermost: correlation context wraps request logging so every
-    # access log and error envelope sees the same correlation ID.
+    # access log and error envelope sees the same correlation ID, while CORS wraps the router so
+    # its headers apply to route responses and preflights are still logged.
+    configure_cors(application, resolved_settings)
     application.add_middleware(RequestLoggingMiddleware)
     application.add_middleware(CorrelationIdMiddleware)
 
