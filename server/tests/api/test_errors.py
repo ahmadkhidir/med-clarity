@@ -7,7 +7,9 @@ import json
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.core.config import Settings
 from app.core.errors import error_response
+from app.main import create_app
 
 
 def _assert_error_envelope(
@@ -98,6 +100,27 @@ def test_unhandled_exception_returns_safe_500_envelope(probe_app: FastAPI) -> No
     body = response.json()
     _assert_error_envelope(body, "corr-500", "internal_error")
     assert body["error"]["retryable"] is True
+
+
+def test_cross_origin_unhandled_exception_returns_envelope_with_cors_headers() -> None:
+    """Regression: browser sees the C-004 CORS headers on the fallback 500 envelope (NFR-017)."""
+    origin = "https://client.medclarity.example"
+    probe_app = create_app(Settings(_env_file=None, cors_allowed_origins=[origin]))
+
+    @probe_app.get("/probe/explode")
+    async def explode() -> dict[str, str]:
+        raise RuntimeError("EXPLANATION_SECRET_EXCEPTION")
+
+    with TestClient(probe_app, raise_server_exceptions=False) as client:
+        response = client.get(
+            "/probe/explode",
+            headers={"Origin": origin, "X-Correlation-ID": "corr-cross-500"},
+        )
+
+    assert response.status_code == 500
+    assert response.headers["X-Correlation-ID"] == "corr-cross-500"
+    assert response.headers["access-control-allow-origin"] == origin
+    _assert_error_envelope(response.json(), "corr-cross-500", "internal_error")
 
 
 def test_rate_limit_error_envelope_is_retryable() -> None:
