@@ -90,11 +90,22 @@ def _resolve_link(
             AccessLink.token_hash == token_hash,
         )
     )
-    if link is None:
-        raise AccessError(401)
     consultation = session.get(Consultation, consultation_id)
     if consultation is None:
+        if link is None:
+            raise AccessError(401)
         raise AccessError(404)
+    if link is None:
+        # The hourly retention job deletes expired AccessLink rows (NFR-021, NFR-036). A
+        # correctly signed token whose own expiry or consultation lifecycle has ended is Gone
+        # rather than an unknown-link 401; an active signed token with no stored row stays 401.
+        if (
+            consultation.status == "deleted"
+            or consultation.retention_expires_at <= now
+            or claims.expires_at <= now
+        ):
+            raise AccessError(410)
+        raise AccessError(401)
     if link.revoked_at is not None:
         raise AccessError(410)
     if link.expires_at <= now or consultation.retention_expires_at <= now:

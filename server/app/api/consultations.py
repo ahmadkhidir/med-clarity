@@ -1,4 +1,5 @@
-"""Consultation routes implementing C-004 (`POST /consultations/start`)."""
+"""Consultation routes implementing C-004 (`POST /consultations/start`) and C-006
+(`GET /consultations/{consultationId}`)."""
 
 from __future__ import annotations
 
@@ -11,14 +12,34 @@ from app.core.auth import (
     get_app_settings,
     get_clock,
     get_db_session,
+    require_consultation_access,
     require_session_key,
 )
 from app.core.config import Settings
 from app.jobs.clock import Clock
-from app.schemas.consent import StartConsultationResponse, consultation_response
-from app.services.consent import ConsentService, ConsentServiceError
+from app.schemas.consent import (
+    ConsultationResponse,
+    StartConsultationResponse,
+    consultation_response,
+)
+from app.services.consent import AccessContext, ConsentService, ConsentServiceError
 
 router = APIRouter(tags=["consultations"])
+
+
+@router.get(
+    "/consultations/{consultationId}",
+    operation_id="getConsultation",
+    summary="Read one consultation's lifecycle state.",
+    response_model=ConsultationResponse,
+)
+def get_consultation(
+    access: Annotated[AccessContext, Depends(require_consultation_access)],
+) -> ConsultationResponse:
+    """Return the Consultation lifecycle record for signed-link or session access (C-006)."""
+    if access.consultation.status == "deleted":
+        raise HTTPException(status_code=410)
+    return consultation_response(access.consultation)
 
 
 @router.post(
