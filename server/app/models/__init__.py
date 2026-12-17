@@ -17,6 +17,7 @@ from app.models.preference import Preference
 from app.models.recording import Recording, TranscriptSegment
 from app.models.summary import SummaryItem, SummarySource, VisitSummary
 from app.models.transcription import TranscriptionJob
+from app.services.follow_up.models import FollowUpRequest
 
 __all__ = [
     "AccessLink",
@@ -28,6 +29,7 @@ __all__ = [
     "ExplanationJob",
     "ExplanationStatement",
     "ExtractionJob",
+    "FollowUpRequest",
     "MedicineCheck",
     "MedicineReference",
     "Message",

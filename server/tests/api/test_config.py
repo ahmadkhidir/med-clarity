@@ -131,3 +131,42 @@ def test_explanation_queue_settings_load_with_defaults_and_env_overrides(
     assert settings.explanation_max_attempts == 5
     assert settings.explanation_backoff_base_seconds == 1.25
     assert settings.explanation_worker_poll_seconds == 0.5
+
+
+def test_follow_up_and_emergency_settings_load_with_defaults_and_env_overrides(
+    monkeypatch,
+) -> None:
+    defaults = Settings(_env_file=None)
+    assert defaults.follow_up_max_attempts == 3
+    assert defaults.follow_up_backoff_base_seconds == 0.1
+    assert defaults.follow_up_latency_budget_seconds == 10.0
+    assert defaults.follow_up_max_requests_per_minute == 20
+    assert defaults.follow_up_max_concurrent_requests == 3
+    assert defaults.follow_up_concurrency_retry_after_seconds == 1
+    assert defaults.emergency_number == "112"
+
+    monkeypatch.setenv("FOLLOW_UP_MAX_ATTEMPTS", "2")
+    monkeypatch.setenv("FOLLOW_UP_BACKOFF_BASE_SECONDS", "0.25")
+    monkeypatch.setenv("FOLLOW_UP_LATENCY_BUDGET_SECONDS", "8")
+    monkeypatch.setenv("FOLLOW_UP_MAX_REQUESTS_PER_MINUTE", "5")
+    monkeypatch.setenv("FOLLOW_UP_MAX_CONCURRENT_REQUESTS", "1")
+    monkeypatch.setenv("FOLLOW_UP_CONCURRENCY_RETRY_AFTER_SECONDS", "2")
+    monkeypatch.setenv("EMERGENCY_NUMBER", " 199 ")
+    settings = Settings(_env_file=None)
+    assert settings.follow_up_max_attempts == 2
+    assert settings.follow_up_backoff_base_seconds == 0.25
+    assert settings.follow_up_latency_budget_seconds == 8.0
+    assert settings.follow_up_max_requests_per_minute == 5
+    assert settings.follow_up_max_concurrent_requests == 1
+    assert settings.follow_up_concurrency_retry_after_seconds == 2
+    assert settings.emergency_number == "199"
+
+
+def test_emergency_number_rejects_empty_or_overlong_values(monkeypatch) -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    for value in ("", "   ", "1" * 33):
+        monkeypatch.setenv("EMERGENCY_NUMBER", value)
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None)
