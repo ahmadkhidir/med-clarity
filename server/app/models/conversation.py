@@ -73,6 +73,7 @@ class MessageCitation(Base):
             f'"referenceField" IS NULL OR "referenceField" IN ({_REFERENCE_FIELDS})',
             name="reference_field_valid",
         ),
+        CheckConstraint(f'"quoteLanguage" IN ({_LANGUAGE_VALUES})', name="quote_language_valid"),
         CheckConstraint(
             '("medicineReferenceId" IS NOT NULL AND "quoteStartSeconds" IS NULL) '
             'OR ("medicineReferenceId" IS NULL AND "quoteStartSeconds" IS NOT NULL)',
@@ -84,6 +85,10 @@ class MessageCitation(Base):
             name="quote_start_bounds",
         ),
         CheckConstraint("quote IS NULL OR length(quote) <= 2000", name="quote_max_length"),
+        CheckConstraint(
+            '"quoteTranslation" IS NULL OR length("quoteTranslation") <= 2000',
+            name="quote_translation_max_length",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True, default=new_id)
@@ -107,6 +112,10 @@ class MessageCitation(Base):
     )
     reference_field: Mapped[str | None] = mapped_column("referenceField", String(16), nullable=True)
     quote: Mapped[str] = mapped_column(String(2000), nullable=False)
+    quote_translation: Mapped[str | None] = mapped_column(
+        "quoteTranslation", String(2000), nullable=True
+    )
+    quote_language: Mapped[str | None] = mapped_column("quoteLanguage", String(16), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         "createdAt", UtcDateTime, nullable=False, default=utcnow
     )
