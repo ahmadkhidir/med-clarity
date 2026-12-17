@@ -64,6 +64,51 @@ export function loadConsultationFlow(
   }
 }
 
+/**
+ * Current-tab consultation context for Settings (screen 06-settings, FEAT-012).
+ *
+ * Records only the consultation ID of the Consultation Chat most recently shown
+ * in this tab, so Settings reached from the app header still knows which
+ * consultation "Back to consultation" returns to and whether "Revoke consent"
+ * applies. It carries no access token and no consultation content; the tab
+ * token stays in the consultation flow above and is cleared with it on revoke.
+ */
+export const CONSULTATION_CONTEXT_STORAGE_KEY = 'medclarity.consultationContext';
+
+export function saveConsultationContext(
+  consultationId: string,
+  storage: ConsultationFlowStorage | null = defaultStorage(),
+): void {
+  if (!storage || !consultationId) return;
+  try {
+    storage.setItem(CONSULTATION_CONTEXT_STORAGE_KEY, consultationId);
+  } catch {
+    // Context is best effort; Settings without it simply hides revoke.
+  }
+}
+
+export function loadConsultationContext(
+  storage: ConsultationFlowStorage | null = defaultStorage(),
+): string | null {
+  if (!storage) return null;
+  try {
+    const value = storage.getItem(CONSULTATION_CONTEXT_STORAGE_KEY);
+    return value && value.trim().length > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearConsultationContext(
+  storage: ConsultationFlowStorage | null = defaultStorage(),
+): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(CONSULTATION_CONTEXT_STORAGE_KEY);
+  } catch {
+    // Clearing is best effort; the tab close still removes sessionStorage.
+  }
+}
 export function clearConsultationFlow(
   storage: ConsultationFlowStorage | null = defaultStorage(),
 ): void {

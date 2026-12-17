@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import { Noto_Sans, Noto_Sans_Display } from 'next/font/google';
 import '@/theme/globals.css';
 import { AppHeader } from '@/components/AppHeader';
+import { PreferencesProvider } from '@/components/preferences/PreferencesProvider';
 import { colorPalette } from '@/theme/tokens';
 
 const notoSans = Noto_Sans({
@@ -55,8 +56,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         >
           Skip to main content
         </a>
-        <AppHeader />
-        {children}
+        <PreferencesProvider>
+          <AppHeader />
+          {children}
+        </PreferencesProvider>
       </body>
     </html>
   );

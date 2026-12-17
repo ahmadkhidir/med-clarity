@@ -28,7 +28,12 @@ import type {
   RecordingRejectionReason,
   TranscriptSegment,
 } from '@/lib/api/types';
-import { loadConsultationFlow } from '@/lib/session/consultationFlow';
+import {
+  clearConsultationContext,
+  loadConsultationFlow,
+  saveConsultationContext,
+} from '@/lib/session/consultationFlow';
+import { useOptionalPreferences } from '@/components/preferences/PreferencesProvider';
 import { getOrCreateSessionKey } from '@/lib/session/sessionKey';
 import { useOnlineStatus } from '@/components/consent/useOnlineStatus';
 import {
@@ -335,6 +340,14 @@ export function ConsultationChatScreen({
   const explanationVersionsRef = useRef(
     new Map<ExplanationLanguage, GetExplanationResponse>(),
   );
+  // Preferred-language and autoplay application (FEAT-012): a manual picker
+  // choice stands until the saved preference itself changes, the preferred
+  // language is auto-applied once per ready explanation, and autoplay is
+  // attempted once per explanation version.
+  const manualLanguageRef = useRef(false);
+  const prefLanguageSeenRef = useRef<ExplanationLanguage | null>(null);
+  const prefAutoAttemptRef = useRef<string | null>(null);
+  const autoplayAttemptRef = useRef<string | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
   const explanationRef = useRef(explanation);
@@ -1657,6 +1670,73 @@ export function ConsultationChatScreen({
   });
   const explanationAudioRef = useRef(explanationAudio);
   explanationAudioRef.current = explanationAudio;
+  const optionalPreferences = useOptionalPreferences();
+
+  // Record this chat as the tab consultation context so Settings reached from
+  // the app header can return here and offer revoke (FEAT-012).
+  useEffect(() => {
+    saveConsultationContext(consultationId);
+  }, [consultationId]);
+
+  // Preferred language (FEAT-012): when the saved preference is known and a
+  // ready explanation is showing another language, load the preferred version
+  // once (new consultations open in the preferred language). A manual picker
+  // choice stands until the saved preference itself changes; re-selecting
+  // back through the picker stays manual. Without a mounted provider (tests)
+  // the initial en-NG version is kept.
+  useEffect(() => {
+    if (!optionalPreferences || optionalPreferences.status !== 'ready') return;
+    if (explanation.phase !== 'ready' || !explanation.explanation) return;
+    const prefLanguage = optionalPreferences.values.language;
+    const seenLanguage = prefLanguageSeenRef.current;
+    prefLanguageSeenRef.current = prefLanguage;
+    if (explanation.explanation.language === prefLanguage) return;
+    const prefChanged = seenLanguage !== null && seenLanguage !== prefLanguage;
+    if (!prefChanged && seenLanguage !== null) return;
+    if (manualLanguageRef.current && !prefChanged) return;
+    if (translation.status === 'translating') return;
+    const attemptKey = `${consultationId}:${explanation.explanation.id}:${prefLanguage}:${seenLanguage ?? 'initial'}`;
+    if (prefAutoAttemptRef.current === attemptKey) return;
+    prefAutoAttemptRef.current = attemptKey;
+    void handleApplyLanguage(prefLanguage);
+  }, [
+    consultationId,
+    explanation.explanation,
+    explanation.phase,
+    handleApplyLanguage,
+    optionalPreferences,
+    translation.status,
+  ]);
+
+  // Autoplay (FEAT-012): only when the saved preference enables it and the
+  // displayed language has a voice. A browser-blocked start lands in the
+  // player's blocked state with its play control as the fallback, and the
+  // attempt key keeps it to one try per explanation version.
+  useEffect(() => {
+    if (!optionalPreferences || optionalPreferences.status !== 'ready') return;
+    if (!optionalPreferences.values.autoplay) return;
+    if (!auth || explanation.phase !== 'ready' || !explanation.explanation) return;
+    if (!hasExplanationAudioVoice(explanation.explanation.language)) return;
+    // While the preferred-language switch is still pending, the version on
+    // screen is about to be replaced; never start its audio first.
+    if (
+      !manualLanguageRef.current &&
+      optionalPreferences.values.language !== explanation.explanation.language
+    ) {
+      return;
+    }
+    if (explanationAudio.state.status !== 'idle') return;
+    const attemptKey = `${explanation.explanation.id}:${explanation.explanation.language}`;
+    if (autoplayAttemptRef.current === attemptKey) return;
+    autoplayAttemptRef.current = attemptKey;
+    void explanationAudioRef.current.play();
+  }, [
+    auth,
+    explanation.explanation,
+    explanation.phase,
+    explanationAudio.state.status,
+    optionalPreferences,
+  ]);
   const highlightedSentenceRef =
     explanationAudio.state.highlightedSentenceIndex !== null
       ? (explanationSentences[explanationAudio.state.highlightedSentenceIndex] ?? null)
@@ -1838,6 +1918,7 @@ export function ConsultationChatScreen({
       setDeleteDialogOpen(false);
       setDeletingConsultation(false);
       setDeleteError(null);
+      clearConsultationContext();
       clearDismissedEmergencyId(consultationId);
       followUpAbortRef.current?.abort();
       followUpAskAbortRef.current?.abort();
@@ -2259,7 +2340,10 @@ export function ConsultationChatScreen({
       {languagePickerOpen && explanationReady && explanation.explanation && (
         <LanguagePicker
           currentLanguage={explanation.explanation.language}
-          onApply={(language) => void handleApplyLanguage(language)}
+          onApply={(language) => {
+            manualLanguageRef.current = true;
+            void handleApplyLanguage(language);
+          }}
           onClose={() => setLanguagePickerOpen(false)}
         />
       )}

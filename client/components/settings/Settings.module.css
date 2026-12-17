@@ -1,0 +1,59 @@
+/* Settings live-preview helpers built only from MedClarity tokens (FEAT-012, NFR-034). */
+
+.previewHighContrast {
+  --mc-color-text-primary: var(--mc-color-primary-900);
+  --mc-color-text-secondary: var(--mc-color-neutral-900);
+  --mc-color-border: var(--mc-color-neutral-900);
+  --mc-component-input-border: var(--mc-color-neutral-900);
+  --mc-component-card-border: var(--mc-color-neutral-900);
+}
+
+.previewSampleDefault {
+  font-size: var(--mc-font-size-body-md);
+  line-height: var(--mc-line-height-body-md);
+}
+
+.previewSampleLarge {
+  font-size: var(--mc-font-size-body-lg);
+  line-height: var(--mc-line-height-body-lg);
+}
+
+.previewSampleXLarge {
+  font-size: var(--mc-font-size-heading-md);
+  line-height: var(--mc-line-height-heading-md);
+}
+
+.motionDot {
+  animation: previewBreathe var(--mc-motion-ambient-breathe-duration)
+    var(--mc-motion-ambient-breathe-easing) infinite;
+}
+
+.motionDotDelayed {
+  animation-delay: calc(var(--mc-motion-state-change-duration) * 2);
+}
+
+.motionDotDelayedMore {
+  animation-delay: calc(var(--mc-motion-state-change-duration) * 4);
+}
+
+@keyframes previewBreathe {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.previewReduced .motionDot {
+  animation: none;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motionDot {
+    animation: none;
+    opacity: 1;
+  }
+}
