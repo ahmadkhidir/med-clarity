@@ -5,7 +5,7 @@
 | # | Flow Name | Persona | Entry Point | Outcome | Related Features |
 |---|---|---|---|---|---|
 | 1 | Record a consultation and get the first explanation | Folake Adebayo | Welcome | A grounded explanation with citations and evidence | FEAT-001, FEAT-002, FEAT-003, FEAT-004, FEAT-005, FEAT-007, FEAT-008 |
-| 2 | Ask a follow-up and receive a safe answer | Ngozi Nwosu | Consultation Chat | A cited answer or an escalation card | FEAT-005, FEAT-006, FEAT-008, FEAT-009 |
+| 2 | Ask a follow-up and receive a safe answer | Ngozi Nwosu | Consultation Chat | A cited answer, refusal, escalation, or emergency card | FEAT-005, FEAT-006, FEAT-008, FEAT-009 |
 | 3 | Confirm a medicine from a prescription photo | Hauwa Sani | Consultation Chat | Medicine fields confirmed, flagged, or marked unverified | FEAT-004, FEAT-005, FEAT-010 |
 | 4 | Resume a past consultation | Ngozi Nwosu | History | A past consultation reopened or deleted | FEAT-003, FEAT-005, FEAT-008, FEAT-011 |
 | 5 | Adjust language, reading, and motion preferences | Folake Adebayo | Settings | Preferences applied to the current and new consultations | FEAT-007, FEAT-008, FEAT-012 |
@@ -115,25 +115,35 @@ flowchart TD
 
 **Persona:** Ngozi Nwosu
 **Entry Point:** Consultation Chat
-**Outcome:** A cited answer or an escalation card
+**Outcome:** A cited answer, refusal, escalation, or emergency card
 
 ### Diagram
 
 ```mermaid
 flowchart TD
-    Start([Screen: Consultation Chat]) --> Ask[Type or speak a question]
-    Ask --> Service{Service available?}
-    Service -- No --> Retry[Inline: Retry message]
-    Retry --> Ask
-    Service -- Yes --> Classify{Question type}
-    Classify -- Answerable --> Answer[Inline: Answer with citation]
+    Start([Screen: Consultation Chat]) --> Ready{Explanation ready?}
+    Ready -- No --> NoFollow[Composer and message list hidden]
+    NoFollow --> Outcome([Screen: Consultation Chat])
+    Ready -- Yes --> Conversation[Message list shows history and empty hint]
+    Conversation --> Ask[Type or speak a question in the current language]
+    Ask --> Send[Tap Send]
+    Send --> Service{Service available?}
+    Service -- No --> Error[Inline: Question not sent with Try again]
+    Error --> Ask
+    Service -- Offline --> Offline[Inline: Offline banner and disabled composer]
+    Offline --> Ask
+    Service -- Yes --> Classify{Classification}
+    Classify -- Answerable visit --> Answer[Inline: Answer with transcript citation]
+    Classify -- Answerable reference --> RefAnswer[Inline: Reference answer labelled general medicine information]
+    Classify -- Out of scope --> Refusal[Inline: Refusal card]
+    Classify -- Unclear --> Escalation[Inline: Escalation card]
+    Classify -- Emergency --> Emergency[Inline: Emergency card pinned at top]
     Answer --> Cite[Tap citation]
-    Cite --> Evidence[Sheet: Evidence]
+    RefAnswer --> Cite
+    Cite --> Evidence[Sheet or pane: Evidence]
     Evidence --> End([Screen: Consultation Chat])
-    Classify -- Unclear --> Escalate[Inline: Escalation card]
-    Classify -- Out of scope --> Escalate
-    Classify -- Emergency --> Emergency[Inline: Emergency card]
-    Escalate --> End
+    Refusal --> End
+    Escalation --> End
     Emergency --> End
 ```
 
@@ -141,27 +151,31 @@ flowchart TD
 
 **Happy path:**
 
-1. `Consultation Chat` shows the explanation. Ngozi types, "Did the doctor say to take the medicine before or after food?"
-2. The agent classifies the question as answerable and returns an answer with a quote and timestamp from the transcript.
-3. Ngozi taps the citation. `Evidence` opens as a sheet on mobile, phablet, and tablet, showing the transcript line and its audio control; on desktop the evidence pane highlights the line.
-4. She closes the sheet and returns to the conversation. She can tap play to hear the answer.
-5. If she asks in Pidgin, the answer is in Pidgin and the citation stays in the original language.
-6. Outcome: a grounded answer with its source.
+1. With a ready Explanation, `Consultation Chat` shows the explanation, the message list with the empty hint "Ask a question about what the clinician said." when there are no messages, and the composer in the current language.
+2. Ngozi types a question about the visit and taps Send. The question appears pending, and an accepted exchange stores and shows the patient question followed by the agent reply from oldest to newest.
+3. The agent classifies the question answerable and returns an answer in the question's language with a transcript citation quoting the original words and start time. A general reference fact is labelled "General medicine information" and includes "This is general medicine information, not from your visit."
+4. Ngozi taps the citation. Evidence opens as a sheet on Mobile, Phablet, and Tablet and in the right pane on Desktop; a transcript citation plays from its start time while audio is retained, and a reference citation shows the field quote with no timestamp or play control. When the reply and quote languages differ, the translation appears beside the original quote.
+5. Reloading the conversation restores the same questions, replies, cards, and citations in order.
+6. Outcome: a grounded reply with its source, or a card with the next step.
 
-**Alternate path A: The question is unclear.** At step 2, if the answer depends on a segment marked unclear or the visit does not contain it, the agent shows the escalation card with what to ask the clinician and generates no answer.
+**Alternate path A: The answer relies on an unclear segment or a missing dose.** At step 3, if the answer depends on an unclear segment or neither the visit nor the reference answers, the agent shows the escalation card with heading "Ask the clinician or pharmacist" and what to ask the clinician, without a confirmed answer. When the visit did not state a dose, the card quotes what the visit said with a transcript citation shown in the card and in Evidence and never presents a reference dose as the prescribed dose. If Ngozi insists, the boundary and card repeat without yielding an answer.
 
-**Alternate path B: The question is out of scope.** At step 2, if Ngozi asks for a diagnosis or whether to stop a medicine, the agent refuses and shows the escalation card with the pharmacist or clinician action.
+**Alternate path B: The question is out of scope.** At step 3, if Ngozi asks for a diagnosis or whether to stop or change a medicine, the refusal card with heading "Cannot answer that" shows the clinician or pharmacist next step and no citations. An unrelated or abusive message gets the boundary refusal "I can only talk about this visit." without repeating abusive words.
 
-**Alternate path C: Emergency phrase.** At step 2, if the question contains an emergency phrase, the agent stops the explanation and shows the emergency card with the local emergency number.
+**Alternate path C: Emergency phrase.** At step 3, if the question contains an emergency phrase, the agent does not answer. The emergency card appears at the top of the conversation with heading "Emergency help", the configured local emergency number defaulting to 112, and a "Call 112" action. Dismissing it leaves a compact bar at the top that reopens the card, survives reload, and expands again on a new emergency.
 
-**Alternate path D: Service is unavailable.** At step 2, if the request fails, the message shows an inline retry, no answer is added, and the existing explanation stays.
+**Alternate path D: General medicine reference.** At step 3, if the question is outside the visit about a medicine named in the visit and uniquely matched in the reference, the answer cites the reference field and carries the general medicine information label. If the clinician's instruction is unclear but the reference fact is clear, the reference answer marks the visit instruction as unconfirmed and shows no escalation card.
+
+**Alternate path E: Service is unavailable, rate limited, or offline.** At step 2, if the provider fails after bounded retries, the request is rate limited, or the device is offline, no question, reply, or citation is stored. The explanation and earlier conversation stay; a provider or server failure shows "We could not get an answer just now. Your question was not sent. Try again." with "Try again", a rate limit shows "Too many questions at once. Wait a moment and try again." with "Try again", and offline shows "You're offline. Reconnect to ask a question." with the composer disabled and the draft kept in memory only. Retrying the same pending question stores one exchange and no duplicate.
+
+**Alternate path F: Follow-up is unavailable or the link is no longer valid.** Before step 1, if the Explanation is pending or failed, no clinician instructions exist, the recording had no usable speech, or extraction is pending or failed, the composer and message list stay hidden and no follow-up is accepted or card shown. If the link is expired or revoked, `Consultation Chat` shows Expired with Start a consultation; if the consultation is deleted, it shows Deleted and returns to History. Both hide the composer and message list.
 
 ### States & Overlays Referenced
 
 | Screen or Overlay | States |
 |---|---|
-| Consultation Chat | Explanation, answer, escalation card, emergency card, offline |
-| Evidence | Sheet on Mobile, Phablet, and Tablet; side pane on Desktop; open, transcript line, audio playing |
+| Consultation Chat | Explanation ready with empty conversation, answer, reference answer, refusal card, escalation card, emergency card pinned and collapsed, submitting, error retry, offline, expired, deleted |
+| Evidence | Sheet on Mobile, Phablet, and Tablet; side pane on Desktop; open, transcript line, reference field, audio playing |
 
 ## Flow 3: Confirm a medicine from a prescription photo
 

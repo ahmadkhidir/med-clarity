@@ -11,7 +11,7 @@ As Folake Adebayo, I want the clinician's words explained in plain language with
 **Description:**
 The agent writes a plain-language explanation for each section of the visit, with one initial explanation version stored in en-NG. Every statement sits next to the transcript quote and timestamp it came from, or the medicine reference field it used. A statement the transcript or reference cannot support is left out, and a section with no grounded statement shows the shared empty-section copy from [FEAT-004](FEAT-004.md). An Explanation replaces the visit summary in Consultation Chat once ready. While the explanation is pending or failed, the visit summary remains visible in the Explanation view with the pending or failed notice.
 
-FEAT-005 delivers the explanation list, statements, citations and evidence, and Retry explanation. The audio player is delivered by [FEAT-008](FEAT-008.md), the language picker by [FEAT-007](FEAT-007.md), and the follow-up composer and message flow by [FEAT-006](FEAT-006.md) and [FEAT-009](FEAT-009.md).
+FEAT-005 delivers the explanation list, statements, citations and evidence, and Retry explanation. The audio player is delivered by [FEAT-008](FEAT-008.md), the language picker by [FEAT-007](FEAT-007.md), and the follow-up composer, message flow, reply kinds, classifications, and cards by [FEAT-006](FEAT-006.md) with [FEAT-009](FEAT-009.md).
 
 **Model Behavior:**
 - **Input:** a ready visit summary, transcript segments, and medicine reference records.
@@ -31,7 +31,7 @@ FEAT-005 delivers the explanation list, statements, citations and evidence, and 
 - **Medicine-reference grounding:** a medicine-reference citation references a MedicineReference uniquely matched to a medicine item in the visit summary, using `referenceField` `uses`, `warnings`, or `dose`. The quote equals the field text verbatim; for `warnings` it equals one warning entry. `segmentId` and `quoteStartSeconds` are null, and the evidence has no timestamp, play control, or audio-expired copy. Reference data never fills a missing or unclear prescribed dose; any reference dose appears only as a separate statement labelled general medicine information with its own reference citation. A medicine with no unique reference match is explained from the transcript only.
 - **Fallback:** unsupported statements are omitted; a section with no grounded statement uses the shared empty-section copy from [FEAT-004](FEAT-004.md). While the explanation is pending, the visit summary remains with "Writing your explanation" and "The visit summary stays below until it is ready." While it is failed, the visit summary remains with "Explanation unavailable", "The visit summary stays below. Try again to see the explanation.", and "Retry explanation". The explanation ready state for FEAT-005 shows the explanation sections, statements, and citations and no audio player, language picker, or follow-up composer.
 - **No usable speech:** when the recording has no usable speech, no transcript, visit summary, explanation, or escalation card is produced; the existing No usable speech notice with Retake recording and Upload another file is shown, matching [FEAT-003](FEAT-003.md) and [FEAT-009](FEAT-009.md).
-- **Escalation boundary:** escalation cards belong to [FEAT-009](FEAT-009.md) follow-up interactions; no pending, failed, ambiguous, incomplete, empty, or no-instructions explanation state produces an escalation card.
+- **Escalation boundary:** escalation, refusal, and emergency cards belong to [FEAT-009](FEAT-009.md) follow-up interactions delivered with [FEAT-006](FEAT-006.md); no pending, failed, ambiguous, incomplete, empty, or no-instructions explanation state produces a card.
 
 **Acceptance Criteria:**
 - **Given** a visit summary becomes ready with one or more items
@@ -112,4 +112,4 @@ FEAT-005 delivers the explanation list, statements, citations and evidence, and 
 - The clinician's statement is ambiguous → the fixed ambiguity wording appears with the source quote and no escalation card.
 - The visit reaches the ten-minute cap and the last instruction is cut off → the fixed incomplete-ending wording appears and the instruction is not presented as complete.
 - The visit summary is ready with zero items → no Explanation exists, reading the explanation reports not found (404), and the No clinician instructions notice appears without an escalation card.
-- The recording has no usable speech → no transcript or explanation exists and the patient is offered Retake recording or Upload another file instead of an escalation card.
+- The recording has no usable speech → no transcript or explanation exists and the patient is offered Retake recording or Upload another file instead of a card.
