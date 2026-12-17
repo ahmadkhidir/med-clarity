@@ -245,7 +245,7 @@ test.describe('Welcome screen (screen 01-welcome)', () => {
 
     // A disabled link is not clickable through Playwright actionability; dispatch the
     // click directly and confirm the handler keeps the user on Welcome.
-    await start.evaluate((element) => element.click());
+    await start.evaluate((element) => (element as HTMLElement).click());
     await expect(page).toHaveURL(/\/$/);
 
     await context.setOffline(false);
