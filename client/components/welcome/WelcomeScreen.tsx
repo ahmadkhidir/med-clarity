@@ -5,6 +5,10 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { createApiClient, type PreferencesApi } from '@/lib/api/client';
 import type { PreferenceLanguage } from '@/lib/api/types';
 import { getOrCreateSessionKey } from '@/lib/session/sessionKey';
+import {
+  notifyPreferenceSaved,
+  preferenceValuesFromPreference,
+} from '@/lib/preferences/preferenceState';
 import { useOnlineStatus } from '@/components/consent/useOnlineStatus';
 import {
   WELCOME_BOUNDARY_NOTICE,
@@ -98,6 +102,11 @@ export function WelcomeScreen({ api: injectedApi }: WelcomeScreenProps) {
       const loaded = await api.getPreferences(getSessionKey());
       if (!mountedRef.current) return;
       dispatch({ type: 'load/succeeded', preference: loaded.preference });
+      if (loaded.preference) {
+        // Same shared preference state as Settings (FEAT-012): publish the
+        // loaded language and display values app-wide.
+        notifyPreferenceSaved(preferenceValuesFromPreference(loaded.preference));
+      }
     } catch (error) {
       if (!mountedRef.current) return;
       dispatch({ type: 'load/failed', failure: describeWelcomeLoadFailure(error) });
@@ -143,6 +152,7 @@ export function WelcomeScreen({ api: injectedApi }: WelcomeScreenProps) {
         const saved = await api.savePreferences(getSessionKey(), input);
         if (!mountedRef.current) return;
         dispatch({ type: 'language/saved', preference: saved });
+        notifyPreferenceSaved(preferenceValuesFromPreference(saved));
         setJustSaved(true);
         if (savedTimerRef.current !== null) {
           window.clearTimeout(savedTimerRef.current);

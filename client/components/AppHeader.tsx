@@ -5,8 +5,9 @@ import { HistoryIcon, SettingsIcon } from '@/components/HeaderIcons';
 /**
  * Shared App header from docs/MedClarity/screens.md Component Library and the Stitch
  * MedClarity App Header design: product name, History link, Settings link.
- * On Mobile the link labels are visually hidden to protect the narrowest target while the
- * accessible names stay intact; labels appear from Phablet upward.
+ * On Mobile and Phablet the link labels are visually hidden to protect the
+ * narrow targets (including at the extra-large text size, FEAT-012) while the
+ * accessible names stay intact; labels appear from Tablet upward.
  */
 export function AppHeader() {
   return (
@@ -28,7 +29,7 @@ export function AppHeader() {
             className="inline-flex min-h-touch-target min-w-touch-target items-center justify-center gap-space-2 rounded-md px-space-3 text-label text-app-header-nav-text transition-colors hover:bg-app-header-nav-background-hover hover:text-app-header-nav-text-hover"
           >
             <HistoryIcon className="size-icon shrink-0" />
-            <span className="hidden phablet:inline" aria-hidden="true">
+            <span className="hidden tablet:inline" aria-hidden="true">
               History
             </span>
           </Link>
@@ -38,7 +39,7 @@ export function AppHeader() {
             className="inline-flex min-h-touch-target min-w-touch-target items-center justify-center gap-space-2 rounded-md px-space-3 text-label text-app-header-nav-text transition-colors hover:bg-app-header-nav-background-hover hover:text-app-header-nav-text-hover"
           >
             <SettingsIcon className="size-icon shrink-0" />
-            <span className="hidden phablet:inline" aria-hidden="true">
+            <span className="hidden tablet:inline" aria-hidden="true">
               Settings
             </span>
           </Link>

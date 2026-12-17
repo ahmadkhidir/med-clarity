@@ -254,7 +254,15 @@ describe('Consultation Chat prescription photo entry (FEAT-010)', () => {
     const user = userEvent.setup();
     renderScreen(makeApi(listMedicineChecks));
 
+    // Wait for the settled ready explanation first (FEAT-012): the same
+    // trigger also renders on the summary-pending branch, which the ready
+    // branch replaces node-for-node; clicking the superseded node would land
+    // on a detached element and never open the dialog.
+    await waitFor(() =>
+      expect(document.querySelector('main')).toHaveAttribute('data-explanation-state', 'ready'),
+    );
     const trigger = await screen.findByRole('button', { name: MEDICINE_CHECK_OPEN_LABEL });
+    expect(trigger).toBeEnabled();
     // fireEvent: the 5 ms poll re-renders can swap the node mid user-event click.
     fireEvent.click(trigger);
 

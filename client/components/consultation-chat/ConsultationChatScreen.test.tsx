@@ -45,6 +45,10 @@ import {
   RECORD_ROUTE,
   type ConsultationChatApi,
 } from './ConsultationChatScreen';
+import {
+  PreferencesContext,
+  type PreferencesContextValue,
+} from '@/components/preferences/PreferencesProvider';
 
 vi.mock('next/link', () => ({
   default: ({
@@ -2241,5 +2245,171 @@ describe('Consultation Chat explanation audio (FEAT-008, C-021)', () => {
     ).toBeVisible();
     expect(screen.getByRole('button', { name: 'Play explanation audio' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Retry audio' })).toBeNull();
+  });
+});
+describe('Consultation Chat preferred language and autoplay from preferences (FEAT-012, C-002, C-003)', () => {
+  beforeEach(() => {
+    seedFlow();
+  });
+
+  function renderWithPreferences(
+    api: ConsultationChatApi,
+    values: PreferencesContextValue['values'],
+    options: { audioFactory?: (src: string) => HTMLAudioElement } = {},
+  ) {
+    const contextValue: PreferencesContextValue = {
+      status: 'ready',
+      values,
+      savedPreference: null,
+      reload: vi.fn(),
+    };
+    return render(
+      <PreferencesContext.Provider value={contextValue}>
+        <ConsultationChatScreen
+          consultationId={CONSULTATION_ID}
+          api={api}
+          pollIntervalMs={5}
+          audioFactory={options.audioFactory}
+          createObjectUrl={() => 'blob:transcript-audio'}
+        />
+      </PreferencesContext.Provider>,
+    );
+  }
+
+  function preferenceReadyApi(overrides: Parameters<typeof defaultApi>[0] = {}) {
+    return defaultApi({
+      getVisitSummary: async () => ({ summary, items: richSummaryItems }),
+      getExplanation: async () => ({ explanation, statements: explanationStatements }),
+      ...overrides,
+    });
+  }
+
+  it('opens the explanation in the preferred language for a new consultation', async () => {
+    const { api, translateExplanation } = preferenceReadyApi({
+      translateExplanation: async () => ({
+        explanation: yorubaExplanation,
+        statements: yorubaStatements,
+      }),
+    });
+
+    renderWithPreferences(api, {
+      language: 'yo',
+      textSize: 'default',
+      highContrast: false,
+      autoplay: false,
+      reduceMotion: false,
+    });
+
+    await waitFor(() =>
+      expect(screen.getByText('Ẹ̀jẹ̀ ọ̀wọ́ rẹ ga ju bí ó ṣe yẹ lọ lónìí.')).toBeVisible(),
+    );
+    expect(translateExplanation).toHaveBeenCalledTimes(1);
+    expect(translateExplanation).toHaveBeenCalledWith(
+      CONSULTATION_ID,
+      expect.objectContaining({ accessToken: 'signed-token' }),
+      { language: 'yo' },
+      expect.anything(),
+    );
+  });
+
+  it('autoplays explanation audio when the preference is on and the language has a voice', async () => {
+    const audios: FakeAudio[] = [];
+    const audioFactory = vi.fn((src: string) => {
+      const audio = new FakeAudio(src);
+      audios.push(audio);
+      return audio as unknown as HTMLAudioElement;
+    });
+    const { api, getExplanationAudio } = preferenceReadyApi();
+
+    renderWithPreferences(
+      api,
+      {
+        language: 'en-NG',
+        textSize: 'default',
+        highContrast: false,
+        autoplay: true,
+        reduceMotion: false,
+      },
+      { audioFactory },
+    );
+
+    await expectState('explanation');
+    expect(
+      await screen.findByRole('button', { name: 'Pause explanation audio' }),
+    ).toBeVisible();
+    expect(getExplanationAudio).toHaveBeenCalledWith(
+      CONSULTATION_ID,
+      expect.objectContaining({ accessToken: 'signed-token' }),
+      { language: 'en-NG', part: 0 },
+      expect.anything(),
+    );
+    expect(audios[0].play).toHaveBeenCalled();
+  });
+
+  it('does not autoplay when the preferred language has no audio voice', async () => {
+    const { api, getExplanationAudio } = preferenceReadyApi({
+      translateExplanation: async () => ({
+        explanation: yorubaExplanation,
+        statements: yorubaStatements,
+      }),
+    });
+
+    renderWithPreferences(api, {
+      language: 'yo',
+      textSize: 'default',
+      highContrast: false,
+      autoplay: true,
+      reduceMotion: false,
+    });
+
+    await waitFor(() =>
+      expect(screen.getByText('Ẹ̀jẹ̀ ọ̀wọ́ rẹ ga ju bí ó ṣe yẹ lọ lónìí.')).toBeVisible(),
+    );
+    expect(getExplanationAudio).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Play explanation audio' })).toBeEnabled();
+    expect(screen.getByText('Audio is not available in Yoruba.')).toBeVisible();
+  });
+
+  it('falls back to the play control when the browser blocks autoplay', async () => {
+    let blocked = true;
+    const audios: FakeAudio[] = [];
+    const audioFactory = vi.fn((src: string) => {
+      const audio = new FakeAudio(src);
+      audio.play.mockImplementation(async () => {
+        if (blocked) {
+          blocked = false;
+          throw new DOMException('blocked', 'NotAllowedError');
+        }
+        audio.paused = false;
+      });
+      audios.push(audio);
+      return audio as unknown as HTMLAudioElement;
+    });
+    const { api } = preferenceReadyApi();
+    const user = userEvent.setup();
+
+    renderWithPreferences(
+      api,
+      {
+        language: 'en-NG',
+        textSize: 'default',
+        highContrast: false,
+        autoplay: true,
+        reduceMotion: false,
+      },
+      { audioFactory },
+    );
+
+    await expectState('explanation');
+    expect(
+      await screen.findByText('Audio is ready. Tap play to listen.'),
+    ).toBeVisible();
+    const playButton = screen.getByRole('button', { name: 'Play explanation audio' });
+    expect(playButton).toBeEnabled();
+
+    await user.click(playButton);
+    expect(
+      await screen.findByRole('button', { name: 'Pause explanation audio' }),
+    ).toBeVisible();
   });
 });

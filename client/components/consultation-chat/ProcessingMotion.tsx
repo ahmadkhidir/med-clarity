@@ -46,14 +46,8 @@ export function useReducedMotionPreference(): boolean {
       setReduced(systemReduced || appReduced);
     };
     sync();
-    if (media) {
-      if (typeof media.addEventListener === 'function') {
-        media.addEventListener('change', sync);
-        return () => media.removeEventListener('change', sync);
-      }
-      media.addListener?.(sync);
-      return () => media.removeListener?.(sync);
-    }
+    media?.addEventListener?.('change', sync);
+    media?.addListener?.(sync);
     const observer =
       typeof MutationObserver === 'function'
         ? new MutationObserver(sync)
@@ -62,7 +56,11 @@ export function useReducedMotionPreference(): boolean {
       attributes: true,
       attributeFilter: ['data-reduce-motion'],
     });
-    return () => observer?.disconnect();
+    return () => {
+      media?.removeEventListener?.('change', sync);
+      media?.removeListener?.(sync);
+      observer?.disconnect();
+    };
   }, []);
 
   return reduced;

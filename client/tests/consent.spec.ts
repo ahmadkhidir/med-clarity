@@ -75,6 +75,51 @@ async function mockConsentApi(page: Page, options: ConsentApiMockOptions = {}) {
 
   await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort());
 
+  // App-wide preferences (FEAT-012, C-002/C-003): the root-layout provider reads
+  // GET /preferences on every page, outside this harness's /consultations
+  // pattern. Answer it with no saved preference (and echo a PUT if ever
+  // exercised) so no real network request or console error occurs.
+  await page.route(
+    /^http:\/\/(localhost|127\.0\.0\.1):8000\/preferences/,
+    async (route: Route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const corsHeaders = {
+        'access-control-allow-origin': '*',
+        'access-control-allow-methods': 'GET, PUT, OPTIONS',
+        'access-control-allow-headers':
+          'authorization, content-type, x-correlation-id, x-session-key',
+      };
+      if (request.method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: corsHeaders });
+        return;
+      }
+      const fulfillJson = async (status: number, payload: unknown) => {
+        await route.fulfill({
+          status,
+          headers: { ...corsHeaders, 'content-type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      };
+      if (url.pathname === '/preferences' && request.method() === 'GET') {
+        await fulfillJson(200, { preference: null });
+        return;
+      }
+      if (url.pathname === '/preferences/current' && request.method() === 'PUT') {
+        const body = JSON.parse(request.postData() ?? '{}') as Record<string, unknown>;
+        await fulfillJson(200, {
+          id: 'pref-playwright',
+          sessionKey: 'session-key-playwright',
+          ...body,
+          updatedAt: '2026-12-15T10:00:00Z',
+        });
+        return;
+      }
+      await fulfillJson(404, {
+        error: { code: 'not_found', message: 'Not found.', correlationId: 'corr-consent' },
+      });
+    },
+  );
   await page.route(API_PATTERN, async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());

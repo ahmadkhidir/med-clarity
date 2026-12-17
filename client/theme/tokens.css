@@ -321,6 +321,127 @@
   --mc-motion-ambient-breathe-duration: 0ms;
 }
 
+/* Text-size preference (FEAT-012, branding.md Accessibility): the large and
+   extra-large choices scale every type token so text grows and layouts reflow
+   without clipping controls at any device class. */
+:root[data-text-size="large"] {
+  --mc-font-size-display: calc(28px * 1.125);
+  --mc-font-size-heading-lg: calc(22px * 1.125);
+  --mc-font-size-heading-md: calc(18px * 1.125);
+  --mc-font-size-body-lg: calc(18px * 1.125);
+  --mc-font-size-body-md: calc(16px * 1.125);
+  --mc-font-size-label: calc(14px * 1.125);
+  --mc-font-size-caption: calc(12px * 1.125);
+}
+
+:root[data-text-size="xlarge"] {
+  --mc-font-size-display: calc(28px * 1.25);
+  --mc-font-size-heading-lg: calc(22px * 1.25);
+  --mc-font-size-heading-md: calc(18px * 1.25);
+  --mc-font-size-body-lg: calc(18px * 1.25);
+  --mc-font-size-body-md: calc(16px * 1.25);
+  --mc-font-size-label: calc(14px * 1.25);
+  --mc-font-size-caption: calc(12px * 1.25);
+}
+
+@media (min-width: 440px) {
+  :root[data-text-size="large"] {
+    --mc-font-size-display: calc(30px * 1.125);
+    --mc-font-size-heading-lg: calc(24px * 1.125);
+    --mc-font-size-heading-md: calc(19px * 1.125);
+  }
+  :root[data-text-size="xlarge"] {
+    --mc-font-size-display: calc(30px * 1.25);
+    --mc-font-size-heading-lg: calc(24px * 1.25);
+    --mc-font-size-heading-md: calc(19px * 1.25);
+  }
+}
+
+@media (min-width: 768px) {
+  :root[data-text-size="large"] {
+    --mc-font-size-display: calc(34px * 1.125);
+    --mc-font-size-heading-lg: calc(26px * 1.125);
+    --mc-font-size-heading-md: calc(20px * 1.125);
+  }
+  :root[data-text-size="xlarge"] {
+    --mc-font-size-display: calc(34px * 1.25);
+    --mc-font-size-heading-lg: calc(26px * 1.25);
+    --mc-font-size-heading-md: calc(20px * 1.25);
+  }
+}
+
+@media (min-width: 1024px) {
+  :root[data-text-size="large"] {
+    --mc-font-size-display: calc(40px * 1.125);
+    --mc-font-size-heading-lg: calc(30px * 1.125);
+    --mc-font-size-heading-md: calc(22px * 1.125);
+  }
+  :root[data-text-size="xlarge"] {
+    --mc-font-size-display: calc(40px * 1.25);
+    --mc-font-size-heading-lg: calc(30px * 1.25);
+    --mc-font-size-heading-md: calc(22px * 1.25);
+  }
+}
+
+/* High-contrast preference (FEAT-012): darker text and stronger borders than
+   the base theme in both modes, exceeding the WCAG 2.2 AA contrast target
+   (NFR-034). Palette roles flip per mode, so the same mapping strengthens
+   dark surfaces as well. */
+:root[data-high-contrast="true"] {
+  --mc-color-text-primary: var(--mc-color-primary-900);
+  --mc-color-text-secondary: var(--mc-color-neutral-900);
+  --mc-color-border: var(--mc-color-neutral-900);
+  --mc-component-focus-ring-color: var(--mc-color-primary-900);
+  --mc-component-focus-ring-width: 3px;
+  --mc-component-input-border: var(--mc-color-neutral-900);
+  --mc-component-input-border-focus: var(--mc-color-primary-900);
+  --mc-component-card-border: var(--mc-color-neutral-900);
+  --mc-component-dialog-border: var(--mc-color-neutral-900);
+  --mc-component-sheet-border: var(--mc-color-neutral-900);
+  --mc-component-button-secondary-border: var(--mc-color-primary-900);
+  --mc-component-evidence-quote-border: var(--mc-color-primary-700);
+  --mc-component-audio-player-border: var(--mc-color-primary-700);
+  --mc-component-badge-warning-border: var(--mc-color-warning-700);
+  --mc-component-badge-error-border: var(--mc-color-error-700);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-high-contrast="true"]:not([data-theme="light"]) {
+    --mc-color-text-primary: var(--mc-color-neutral-900);
+    --mc-color-text-secondary: var(--mc-color-neutral-900);
+    --mc-color-border: var(--mc-color-primary-900);
+    --mc-component-focus-ring-color: var(--mc-color-primary-900);
+    --mc-component-focus-ring-width: 3px;
+    --mc-component-input-border: var(--mc-color-primary-900);
+    --mc-component-input-border-focus: var(--mc-color-primary-900);
+    --mc-component-card-border: var(--mc-color-primary-900);
+    --mc-component-dialog-border: var(--mc-color-primary-900);
+    --mc-component-sheet-border: var(--mc-color-primary-900);
+    --mc-component-button-secondary-border: var(--mc-color-primary-900);
+    --mc-component-evidence-quote-border: var(--mc-color-primary-700);
+    --mc-component-audio-player-border: var(--mc-color-primary-700);
+    --mc-component-badge-warning-border: var(--mc-color-warning-700);
+    --mc-component-badge-error-border: var(--mc-color-error-700);
+  }
+}
+
+:root[data-theme="dark"][data-high-contrast="true"] {
+  --mc-color-text-primary: var(--mc-color-neutral-900);
+  --mc-color-text-secondary: var(--mc-color-neutral-900);
+  --mc-color-border: var(--mc-color-primary-900);
+  --mc-component-focus-ring-color: var(--mc-color-primary-900);
+  --mc-component-focus-ring-width: 3px;
+  --mc-component-input-border: var(--mc-color-primary-900);
+  --mc-component-input-border-focus: var(--mc-color-primary-900);
+  --mc-component-card-border: var(--mc-color-primary-900);
+  --mc-component-dialog-border: var(--mc-color-primary-900);
+  --mc-component-sheet-border: var(--mc-color-primary-900);
+  --mc-component-button-secondary-border: var(--mc-color-primary-900);
+  --mc-component-evidence-quote-border: var(--mc-color-primary-700);
+  --mc-component-audio-player-border: var(--mc-color-primary-700);
+  --mc-component-badge-warning-border: var(--mc-color-warning-700);
+  --mc-component-badge-error-border: var(--mc-color-error-700);
+}
 /* Tailwind CSS v4 consumes the theme through these custom properties. */
 @theme inline {
   --color-primary-900: var(--mc-color-primary-900);
