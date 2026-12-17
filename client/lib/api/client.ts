@@ -1,5 +1,7 @@
 import type {
   AcceptedAudioMimeType,
+  AskFollowUpInput,
+  AskFollowUpResponse,
   CaptureClinicianConsentInput,
   ClientRecording,
   ClinicianConsentMethod,
@@ -14,10 +16,17 @@ import type {
   ExplanationStatementWithCitations,
   ExplanationStatus,
   GetConsentResponse,
+  GetConversationResponse,
   GetExplanationResponse,
   GetRecordingStatusResponse,
   GetTranscriptResponse,
   GetVisitSummaryResponse,
+  Message,
+  MessageCitation,
+  MessageClassification,
+  MessageKind,
+  MessageRole,
+  MessageWithCitations,
   StartConsultationResponse,
   SummaryFlag,
   SummarySection,
@@ -34,8 +43,8 @@ import type {
  * Typed HTTP client for the frozen MedClarity contracts used by the consent, recording,
  * transcript, visit summary, and grounded explanation flows.
  *
- * Anchors: C-004, C-006, C-008-C-018, C-020, C-028, FEAT-001, FEAT-002, FEAT-003, FEAT-004,
- * FEAT-005, NFR-015, NFR-020, NFR-021, NFR-035.
+ * Anchors: C-004, C-006, C-008-C-018, C-020, C-022, C-023, C-028, FEAT-001, FEAT-002,
+ * FEAT-003, FEAT-004, FEAT-005, FEAT-006, FEAT-009, NFR-015, NFR-020, NFR-021, NFR-035.
  */
 
 export const DEFAULT_API_BASE_URL = 'http://localhost:8000';
@@ -88,6 +97,19 @@ const SUMMARY_FLAGS = [
 const EXPLANATION_LANGUAGES = ['en-NG', 'pcm', 'ha', 'yo', 'ig'] as const;
 const EXPLANATION_STATUSES = ['pending', 'ready', 'failed'] as const;
 const EXPLANATION_REFERENCE_FIELDS = ['uses', 'warnings', 'dose'] as const;
+const MESSAGE_ROLES = ['patient', 'agent'] as const;
+const MESSAGE_KINDS = ['question', 'answer', 'refusal', 'escalation', 'emergency'] as const;
+const MESSAGE_CLASSIFICATIONS = [
+  'answerable',
+  'unclear',
+  'out_of_scope',
+  'emergency',
+] as const;
+const MAX_MESSAGE_TEXT_LENGTH = 4000;
+const MAX_MESSAGE_REASON_LENGTH = 1000;
+const MAX_MESSAGE_NEXT_STEP_LENGTH = 1000;
+const MAX_MESSAGE_CITATION_QUOTE_LENGTH = 2000;
+const MAX_REQUEST_TOKEN_LENGTH = 128;
 const MAX_EXPLANATION_TEXT_LENGTH = 4000;
 const MAX_EXPLANATION_QUOTE_LENGTH = 2000;
 const MAX_SUMMARY_TEXT_LENGTH = 2000;
@@ -106,6 +128,7 @@ export interface ApiErrorInit {
   code?: string | null;
   correlationId?: string | null;
   retryable?: boolean;
+  retryAfterSeconds?: number | null;
 }
 
 export class ApiError extends Error {
@@ -114,6 +137,8 @@ export class ApiError extends Error {
   readonly code: string | null;
   readonly correlationId: string | null;
   readonly retryable: boolean;
+  /** Transport-only Retry-After delay from a 429 response, in seconds. */
+  readonly retryAfterSeconds: number | null;
 
   constructor(init: ApiErrorInit) {
     super(init.message);
@@ -123,6 +148,7 @@ export class ApiError extends Error {
     this.code = init.code ?? null;
     this.correlationId = init.correlationId ?? null;
     this.retryable = init.retryable ?? false;
+    this.retryAfterSeconds = init.retryAfterSeconds ?? null;
   }
 }
 
@@ -162,6 +188,10 @@ export interface GetRecordingAudioOptions extends RequestOptions {
   range?: string;
 }
 
+export interface GetConversationOptions extends RequestOptions {
+  auth: ConsultationAuth;
+}
+
 export interface RecordingAudio {
   status: 200 | 206;
   blob: Blob;
@@ -192,6 +222,19 @@ export interface MedClarityApiClientOptions {
   baseUrl?: string;
   fetchImpl?: typeof fetch;
   createCorrelationId?: () => string;
+}
+
+export interface ConversationApi {
+  getConversation(
+    consultationId: string,
+    options: GetConversationOptions,
+  ): Promise<GetConversationResponse>;
+  askFollowUp(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: AskFollowUpInput,
+    options?: RequestOptions,
+  ): Promise<AskFollowUpResponse>;
 }
 
 export interface MedClarityApi {
@@ -243,6 +286,16 @@ export interface MedClarityApi {
     auth: ConsultationAuth,
     options?: RequestOptions,
   ): Promise<Consultation>;
+  getConversation(
+    consultationId: string,
+    options: GetConversationOptions,
+  ): Promise<GetConversationResponse>;
+  askFollowUp(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: AskFollowUpInput,
+    options?: RequestOptions,
+  ): Promise<AskFollowUpResponse>;
 }
 
 /** Visit summary routes from C-017 and C-028 (FEAT-004). */
@@ -632,6 +685,228 @@ function parseGetExplanationResponse(value: unknown): GetExplanationResponse {
   };
 }
 
+function isMessageRole(value: unknown): value is MessageRole {
+  return typeof value === 'string' && (MESSAGE_ROLES as readonly string[]).includes(value);
+}
+
+function isMessageKind(value: unknown): value is MessageKind {
+  return typeof value === 'string' && (MESSAGE_KINDS as readonly string[]).includes(value);
+}
+
+function isMessageClassification(value: unknown): value is MessageClassification {
+  return (
+    typeof value === 'string' &&
+    (MESSAGE_CLASSIFICATIONS as readonly string[]).includes(value)
+  );
+}
+
+function isValidDateTime(value: unknown): value is string {
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+}
+
+function classificationMatchesKind(
+  classification: MessageClassification,
+  kind: MessageKind,
+): boolean {
+  if (classification === 'answerable') return kind === 'answer';
+  if (classification === 'out_of_scope') return kind === 'refusal';
+  if (classification === 'unclear') return kind === 'escalation';
+  return kind === 'emergency';
+}
+
+function isMessageCitation(value: unknown): value is MessageCitation {
+  if (!isRecord(value)) return false;
+  if (typeof value.id !== 'string' || value.id.length === 0) return false;
+  if (typeof value.messageId !== 'string' || value.messageId.length === 0) return false;
+  if (
+    value.segmentId !== null &&
+    (typeof value.segmentId !== 'string' || value.segmentId.length === 0)
+  ) {
+    return false;
+  }
+  if (
+    value.medicineReferenceId !== null &&
+    (typeof value.medicineReferenceId !== 'string' || value.medicineReferenceId.length === 0)
+  ) {
+    return false;
+  }
+  const hasSegment = typeof value.segmentId === 'string';
+  const hasReference = typeof value.medicineReferenceId === 'string';
+  if (hasSegment === hasReference) return false;
+  if (
+    value.referenceField !== null &&
+    !isExplanationReferenceField(value.referenceField)
+  ) {
+    return false;
+  }
+  if (
+    typeof value.quote !== 'string' ||
+    value.quote.length > MAX_MESSAGE_CITATION_QUOTE_LENGTH
+  ) {
+    return false;
+  }
+  if (
+    value.quoteTranslation !== null &&
+    (typeof value.quoteTranslation !== 'string' ||
+      value.quoteTranslation.length > MAX_MESSAGE_CITATION_QUOTE_LENGTH)
+  ) {
+    return false;
+  }
+  if (value.quoteLanguage !== null && !isExplanationLanguage(value.quoteLanguage)) {
+    return false;
+  }
+  if (!isValidDateTime(value.createdAt)) return false;
+  if (hasReference) {
+    // Reference citations carry no segment, timestamp, or quote language (C-022, C-023).
+    if (value.referenceField === null) return false;
+    if (value.quoteStartSeconds !== null) return false;
+    if (value.quoteLanguage !== null) return false;
+    return true;
+  }
+  if (value.referenceField !== null) return false;
+  if (value.quoteLanguage === null) return false;
+  return (
+    typeof value.quoteStartSeconds === 'number' &&
+    Number.isFinite(value.quoteStartSeconds) &&
+    value.quoteStartSeconds >= 0 &&
+    value.quoteStartSeconds <= MAX_TRANSCRIPT_SECONDS
+  );
+}
+
+function isMessage(value: unknown): value is Message {
+  if (!isRecord(value)) return false;
+  if (typeof value.id !== 'string' || value.id.length === 0) return false;
+  if (typeof value.consultationId !== 'string' || value.consultationId.length === 0) {
+    return false;
+  }
+  if (!isMessageRole(value.role) || !isMessageKind(value.kind)) return false;
+  if (
+    typeof value.text !== 'string' ||
+    value.text.length > MAX_MESSAGE_TEXT_LENGTH
+  ) {
+    return false;
+  }
+  if (!isExplanationLanguage(value.language)) return false;
+  if (
+    value.reason !== null &&
+    (typeof value.reason !== 'string' || value.reason.length > MAX_MESSAGE_REASON_LENGTH)
+  ) {
+    return false;
+  }
+  if (
+    value.nextStep !== null &&
+    (typeof value.nextStep !== 'string' ||
+      value.nextStep.length > MAX_MESSAGE_NEXT_STEP_LENGTH)
+  ) {
+    return false;
+  }
+  if (!isValidDateTime(value.createdAt)) return false;
+  if (value.role === 'patient') {
+    return (
+      value.kind === 'question' &&
+      value.classification === null &&
+      value.reason === null &&
+      value.nextStep === null
+    );
+  }
+  if (value.kind === 'question') return false;
+  if (!isMessageClassification(value.classification)) return false;
+  if (!classificationMatchesKind(value.classification, value.kind)) return false;
+  if (value.reason === null) return false;
+  if (value.kind === 'answer') return value.nextStep === null;
+  return value.nextStep !== null;
+}
+
+function validateCitationsForMessage(
+  message: Pick<Message, 'id' | 'role' | 'kind'>,
+  citations: unknown,
+): citations is MessageCitation[] {
+  if (!Array.isArray(citations) || !citations.every(isMessageCitation)) return false;
+  if (!citations.every((citation) => citation.messageId === message.id)) return false;
+  if (message.role === 'patient') return citations.length === 0;
+  if (message.kind === 'answer') return citations.length > 0;
+  if (message.kind === 'refusal' || message.kind === 'emergency') {
+    return citations.length === 0;
+  }
+  // Escalations carry no citation except the dose-not-stated clear-quote transcript citation.
+  return (
+    citations.length === 0 ||
+    (citations.length === 1 && citations[0].segmentId !== null)
+  );
+}
+
+function messageWithCitationsFrom(value: unknown): MessageWithCitations | null {
+  if (!isRecord(value) || !isMessage(value)) return null;
+  if (!validateCitationsForMessage(value, value.citations)) return null;
+  return { ...value, citations: [...value.citations] };
+}
+
+function sortConversationMessages(
+  messages: readonly MessageWithCitations[],
+): MessageWithCitations[] {
+  return messages
+    .map((message, index) => ({ message, index, time: Date.parse(message.createdAt) }))
+    .sort((left, right) => {
+      const timeDiff = left.time - right.time;
+      if (timeDiff !== 0) return timeDiff;
+      if (left.message.role !== right.message.role) {
+        return left.message.role === 'patient' ? -1 : 1;
+      }
+      return left.index - right.index;
+    })
+    .map(({ message }) => message);
+}
+
+function parseGetConversationResponse(value: unknown): GetConversationResponse {
+  if (!isRecord(value) || !Array.isArray(value.messages)) {
+    throw invalidResponse('The conversation response did not match the contract.');
+  }
+  const messages: MessageWithCitations[] = [];
+  for (const item of value.messages) {
+    const message = messageWithCitationsFrom(item);
+    if (!message) {
+      throw invalidResponse('The conversation response did not match the contract.');
+    }
+    messages.push(message);
+  }
+  return { messages: sortConversationMessages(messages) };
+}
+
+function parseAskFollowUpResponse(value: unknown): AskFollowUpResponse {
+  if (
+    !isRecord(value) ||
+    !isMessage(value.patientMessage) ||
+    !isMessage(value.reply) ||
+    !Array.isArray(value.citations)
+  ) {
+    throw invalidResponse('The follow-up response did not match the contract.');
+  }
+  if (
+    value.patientMessage.role !== 'patient' ||
+    value.patientMessage.kind !== 'question' ||
+    value.reply.role !== 'agent' ||
+    value.reply.kind === 'question'
+  ) {
+    throw invalidResponse('The follow-up response did not match the contract.');
+  }
+  if (!validateCitationsForMessage(value.reply, value.citations)) {
+    throw invalidResponse('The follow-up response did not match the contract.');
+  }
+  return {
+    patientMessage: value.patientMessage,
+    reply: value.reply,
+    citations: [...value.citations],
+  };
+}
+
+function parseRetryAfterSeconds(value: string | null): number | null {
+  if (value === null) return null;
+  const trimmed = value.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const seconds = Number(trimmed);
+  return Number.isSafeInteger(seconds) && seconds >= 0 ? seconds : null;
+}
+
 function isAcceptedAudioMimeType(value: unknown): value is AcceptedAudioMimeType {
   return (
     typeof value === 'string' &&
@@ -734,12 +1009,17 @@ function defaultHttpMessage(status: number): string {
   if (status === 410) return 'This consultation link has expired.';
   if (status === 413) return 'The audio file is larger than the 25 MB limit.';
   if (status === 415) return 'That audio format is not accepted.';
-  if (status === 422) return 'The recording request was missing or invalid.';
+  if (status === 422) return 'The request was missing or invalid.';
   if (status === 429) return 'Too many requests. Please try again shortly.';
+  if (status === 502) return 'The service is temporarily unavailable. Please try again.';
   return 'The server could not complete the request. Please try again.';
 }
 
-function toHttpError(status: number, body: unknown): ApiError {
+function toHttpError(
+  status: number,
+  body: unknown,
+  retryAfterSeconds: number | null = null,
+): ApiError {
   const envelope = errorEnvelopeFrom(body);
   const retryable =
     envelope.retryable ?? (status === 429 || status >= 500);
@@ -750,11 +1030,12 @@ function toHttpError(status: number, body: unknown): ApiError {
     correlationId: envelope.correlationId,
     message: envelope.message ?? defaultHttpMessage(status),
     retryable,
+    retryAfterSeconds,
   });
 }
 
 export class MedClarityApiClient
-  implements MedClarityApi, RecordingApi, SummaryApi, ExplanationApi
+  implements MedClarityApi, RecordingApi, SummaryApi, ExplanationApi, ConversationApi
 {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
@@ -809,10 +1090,10 @@ export class MedClarityApiClient
     path: string,
     init: RequestInit,
     signal?: AbortSignal,
-  ): Promise<{ status: number; ok: boolean; body: unknown }> {
+  ): Promise<{ status: number; ok: boolean; body: unknown; headers: Headers }> {
     const response = await this.fetchResponse(path, init, signal);
     const body = await readJson(response);
-    return { status: response.status, ok: response.ok, body };
+    return { status: response.status, ok: response.ok, body, headers: response.headers };
   }
 
   async startConsultation(
@@ -970,6 +1251,78 @@ export class MedClarityApiClient
     );
     if (!result.ok) throw toHttpError(result.status, result.body);
     return parseConsultation(result.body);
+  }
+
+  async getConversation(
+    consultationId: string,
+    options: GetConversationOptions,
+  ): Promise<GetConversationResponse> {
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/conversation`,
+      {
+        method: 'GET',
+        headers: this.consultationHeaders(options.auth),
+      },
+      options.signal,
+    );
+    if (!result.ok) {
+      throw toHttpError(
+        result.status,
+        result.body,
+        parseRetryAfterSeconds(result.headers.get('Retry-After')),
+      );
+    }
+    return parseGetConversationResponse(result.body);
+  }
+
+  async askFollowUp(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: AskFollowUpInput,
+    options: RequestOptions = {},
+  ): Promise<AskFollowUpResponse> {
+    if (
+      input.requestToken.length === 0 ||
+      input.requestToken.length > MAX_REQUEST_TOKEN_LENGTH
+    ) {
+      throw new ApiError({
+        kind: 'http',
+        status: 422,
+        code: 'invalid_request_token',
+        message: 'The follow-up request token was missing or too long.',
+        retryable: false,
+      });
+    }
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/messages`,
+      {
+        method: 'POST',
+        headers: {
+          ...this.consultationHeaders(auth),
+          'Content-Type': 'application/json',
+          'X-Request-Token': input.requestToken,
+        },
+        body: JSON.stringify({ text: input.text, language: input.language }),
+      },
+      options.signal,
+    );
+    if (!result.ok) {
+      throw toHttpError(
+        result.status,
+        result.body,
+        parseRetryAfterSeconds(result.headers.get('Retry-After')),
+      );
+    }
+    const parsed = parseAskFollowUpResponse(result.body);
+    if (
+      parsed.patientMessage.consultationId !== consultationId ||
+      parsed.reply.consultationId !== consultationId ||
+      parsed.patientMessage.language !== input.language ||
+      parsed.patientMessage.text !== input.text
+    ) {
+      throw invalidResponse('The follow-up response did not match the contract.');
+    }
+    return parsed;
   }
 
   async getConsent(

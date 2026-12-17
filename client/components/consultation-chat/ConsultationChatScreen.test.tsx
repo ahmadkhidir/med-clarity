@@ -10,10 +10,22 @@ import type {
   Explanation,
   ExplanationCitation,
   ExplanationStatementWithCitations,
+  Message,
+  MessageCitation,
+  MessageWithCitations,
   TranscriptSegment,
   VisitSummary,
   VisitSummaryItem,
 } from '@/lib/api/types';
+import {
+  FOLLOW_UP_EMPTY_HINT,
+  FOLLOW_UP_OFFLINE_ERROR,
+  FOLLOW_UP_PROVIDER_ERROR,
+  FOLLOW_UP_RATE_LIMIT_ERROR,
+  FOLLOW_UP_RETRY_LABEL,
+  FOLLOW_UP_SEND_LABEL,
+} from '@/lib/follow_up/followUpCopy';
+import { EMERGENCY_DISMISSED_STORAGE_KEY } from '@/lib/follow_up/followUpStorage';
 import { loadConsultationFlow, saveConsultationFlow } from '@/lib/session/consultationFlow';
 import { SESSION_KEY_STORAGE_KEY } from '@/lib/session/sessionKey';
 import {
@@ -299,6 +311,16 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
     overrides.retryExplanation as ConsultationChatApi['retryExplanation'] ??
       (async () => ({ ...consultation, status: 'processing' as const })),
   );
+  const getConversation = vi.fn(
+    overrides.getConversation as ConsultationChatApi['getConversation'] ??
+      (async () => ({ messages: [] })),
+  );
+  const askFollowUp = vi.fn(
+    overrides.askFollowUp as ConsultationChatApi['askFollowUp'] ??
+      (async () => {
+        throw new Error('askFollowUp was not stubbed for this test');
+      }),
+  );
   const getRecordingAudio = vi.fn(
     overrides.getRecordingAudio as ConsultationChatApi['getRecordingAudio'] ??
       (async () => ({
@@ -319,6 +341,8 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
     retrySummary,
     getExplanation,
     retryExplanation,
+    getConversation,
+    askFollowUp,
     getRecordingAudio,
   } as unknown as ConsultationChatApi;
   return {
@@ -332,6 +356,8 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
     retrySummary,
     getExplanation,
     retryExplanation,
+    getConversation,
+    askFollowUp,
     getRecordingAudio,
   };
 }
@@ -1391,7 +1417,7 @@ describe('Consultation Chat grounded explanation states (FEAT-005, C-018, C-020)
       'true',
     );
     expect(screen.getByRole('tab', { name: 'Transcript' })).toBeVisible();
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Ask a question about your visit' })).toBeVisible();
 
     const headings = Array.from(
       document.querySelectorAll('[data-explanation="ready"] h3'),

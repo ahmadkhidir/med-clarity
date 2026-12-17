@@ -269,3 +269,69 @@ export interface GetExplanationResponse {
   statements: ExplanationStatementWithCitations[];
 }
 
+/** Message.role values from .contracts/schemas/Message.json (C-022, C-023, FEAT-006). */
+export type MessageRole = 'patient' | 'agent';
+
+/** Message.kind values from .contracts/schemas/Message.json (C-022, C-023, FEAT-009). */
+export type MessageKind = 'question' | 'answer' | 'refusal' | 'escalation' | 'emergency';
+
+/** Message.classification values from .contracts/schemas/Message.json (C-022, C-023). */
+export type MessageClassification = 'answerable' | 'unclear' | 'out_of_scope' | 'emergency';
+
+/** Message entity (C-022, C-023). Sensitive health data: one patient question or agent reply. */
+export interface Message {
+  id: string;
+  consultationId: string;
+  role: MessageRole;
+  kind: MessageKind;
+  text: string;
+  language: ExplanationLanguage;
+  classification: MessageClassification | null;
+  reason: string | null;
+  nextStep: string | null;
+  createdAt: string;
+}
+
+/**
+ * MessageCitation entity (C-022, C-023). Sensitive health data: transcript or reference
+ * source supporting an agent reply. Exactly one of segmentId and medicineReferenceId is set;
+ * reference citations carry no timestamp or quote language.
+ */
+export interface MessageCitation {
+  id: string;
+  messageId: string;
+  segmentId: string | null;
+  medicineReferenceId: string | null;
+  referenceField: ExplanationReferenceField | null;
+  quote: string;
+  quoteTranslation: string | null;
+  quoteLanguage: ExplanationLanguage | null;
+  createdAt: string;
+  quoteStartSeconds: number | null;
+}
+
+/** C-022 response item: Message fields with reply citations, ordered oldest to newest. */
+export interface MessageWithCitations extends Message {
+  citations: MessageCitation[];
+}
+
+/** C-022 response envelope; messages are ordered oldest to newest, question before reply. */
+export interface GetConversationResponse {
+  messages: MessageWithCitations[];
+}
+
+/** C-023 request body plus the transport-only X-Request-Token header value. */
+export interface AskFollowUpInput {
+  text: string;
+  language: ExplanationLanguage;
+  /** Transport-only idempotency token for retrying the same pending question. */
+  requestToken: string;
+}
+
+/** C-023 response envelope for one accepted follow-up exchange. */
+export interface AskFollowUpResponse {
+  patientMessage: Message;
+  reply: Message;
+  citations: MessageCitation[];
+}
+
