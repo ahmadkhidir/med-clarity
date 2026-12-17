@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     speech_recognition_language: str = "en"
     speech_recognition_temperature: float = Field(default=0.0, ge=0.0, le=1.0)
     speech_recognition_timeout_seconds: float = Field(default=30.0, gt=0)
+    # Reasoning output can exhaust small budgets (FEAT-003, NFR-024); the adapter floors this.
+    speech_recognition_max_output_tokens: int = Field(default=16384, ge=1, le=32768)
     transcription_max_attempts: int = Field(default=3, ge=1, le=20)
     transcription_backoff_base_seconds: float = Field(default=5.0, gt=0)
     transcription_worker_poll_seconds: float = Field(default=2.0, gt=0)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import urllib.error
 from dataclasses import dataclass, field
@@ -19,6 +20,7 @@ from app.adapters.speech_recognition import (
     SpeechRecognitionRateLimit,
     SpeechRecognitionRefusal,
     SpeechRecognitionTimeout,
+    SpeechRecognitionUnsupportedFormat,
     build_speech_recognition_adapter,
 )
 from app.core.config import Settings
@@ -34,13 +36,32 @@ def _settings(**overrides: object) -> Settings:
         "speech_recognition_model_id": "asr-fixture-v1",
         "speech_recognition_model_version": "2026-12-01",
         "speech_recognition_api_key": SecretStr(SECRET_KEY),
-        "speech_recognition_endpoint": "https://asr.example.invalid/v1/transcribe",
+        "speech_recognition_endpoint": "https://asr.example.invalid/v1/responses",
         "speech_recognition_language": "en-NG",
         "speech_recognition_temperature": 0.0,
         "speech_recognition_timeout_seconds": 4.5,
     }
     values.update(overrides)
     return Settings(**values)  # type: ignore[arg-type]
+
+
+def _responses_payload(text: str) -> bytes:
+    payload = {
+        "id": "resp_fixture",
+        "status": "completed",
+        "output": [
+            {"type": "reasoning", "summary": []},
+            {
+                "type": "message",
+                "content": [{"type": "output_text", "text": text}],
+            },
+        ],
+    }
+    return json.dumps(payload).encode()
+
+
+def _segments_text(segments: object) -> str:
+    return json.dumps({"segments": segments})
 
 
 @dataclass
@@ -75,6 +96,12 @@ class FakeOpener:
         return self.response
 
 
+def _adapter(opener: FakeOpener, **overrides: object) -> HttpSpeechRecognitionAdapter:
+    return HttpSpeechRecognitionAdapter(
+        SpeechRecognitionConfig.from_settings(_settings(**overrides)), opener=opener
+    )
+
+
 def test_config_requires_pinned_provider_model_version_endpoint_and_secret() -> None:
     config = SpeechRecognitionConfig.from_settings(_settings())
     assert config.provider == "synthetic-asr"
@@ -83,6 +110,7 @@ def test_config_requires_pinned_provider_model_version_endpoint_and_secret() -> 
     assert config.language == "en-NG"
     assert config.temperature == 0.0
     assert config.timeout_seconds == 4.5
+    assert config.max_output_tokens == 16384
     assert config.api_key.get_secret_value() == SECRET_KEY
 
     for overrides in (
@@ -101,9 +129,9 @@ def test_config_requires_pinned_provider_model_version_endpoint_and_secret() -> 
     assert isinstance(adapter, HttpSpeechRecognitionAdapter)
 
 
-def test_request_sends_pinned_model_decoding_idempotency_and_audio() -> None:
-    payload = {
-        "segments": [
+def test_request_sends_responses_input_audio_with_explicit_user_agent() -> None:
+    text = _segments_text(
+        [
             {
                 "speaker": "clinician",
                 "startSeconds": 0,
@@ -113,14 +141,11 @@ def test_request_sends_pinned_model_decoding_idempotency_and_audio() -> None:
                 "overlap": False,
             }
         ]
-    }
-    response = FakeResponse(body=json.dumps(payload).encode())
-    opener = FakeOpener(response=response)
-    adapter = HttpSpeechRecognitionAdapter(
-        SpeechRecognitionConfig.from_settings(_settings()), opener=opener
     )
+    response = FakeResponse(body=_responses_payload(text))
+    opener = FakeOpener(response=response)
 
-    result = adapter.transcribe(
+    result = _adapter(opener).transcribe(
         AUDIO_BYTES,
         mime_type="audio/wav",
         idempotency_key="transcription:rec-1",
@@ -138,17 +163,105 @@ def test_request_sends_pinned_model_decoding_idempotency_and_audio() -> None:
 
     request = opener.requests[0]
     assert opener.timeouts == [4.5]
-    assert request.full_url == "https://asr.example.invalid/v1/transcribe"  # type: ignore[attr-defined]
+    assert request.full_url == "https://asr.example.invalid/v1/responses"  # type: ignore[attr-defined]
     headers = {key.lower(): value for key, value in request.headers.items()}  # type: ignore[attr-defined]
     assert headers["authorization"] == f"Bearer {SECRET_KEY}"
     assert headers["accept"] == "application/json"
-    body = request.data  # type: ignore[attr-defined]
-    assert AUDIO_BYTES in body
-    assert b'synthetic-asr' in body
-    assert b'asr-fixture-v1' in body
-    assert b'2026-12-01' in body
-    assert b'en-NG' in body
-    assert b'transcription:rec-1' in body
+    assert headers["content-type"] == "application/json"
+    assert headers["user-agent"] == "MedClarity-Server/1.0"
+    assert not headers["user-agent"].lower().startswith("python-urllib")
+    assert headers["idempotency-key"] == "transcription:rec-1"
+
+    body = json.loads(request.data.decode("utf-8"))  # type: ignore[attr-defined]
+    assert body["model"] == "asr-fixture-v1"
+    assert body["temperature"] == 0.0
+    assert body["max_output_tokens"] == 16384
+    assert body["text"] == {"format": {"type": "json_object"}}
+    assert "en-NG" in body["instructions"]
+    assert "clinician" in body["instructions"]
+    content = body["input"][0]["content"]
+    audio_part = next(part for part in content if part["type"] == "input_audio")
+    assert audio_part["format"] == "wav"
+    assert base64.b64decode(audio_part["audio"]) == AUDIO_BYTES
+
+
+def test_mpeg_audio_maps_to_mp3_and_small_token_budget_is_floored() -> None:
+    text = _segments_text(
+        [
+            {
+                "speaker": "patient",
+                "startSeconds": 0,
+                "endSeconds": 1,
+                "text": "Okay.",
+                "confidence": 0.9,
+            }
+        ]
+    )
+    opener = FakeOpener(response=FakeResponse(body=_responses_payload(text)))
+    adapter = _adapter(opener, speech_recognition_max_output_tokens=100)
+
+    adapter.transcribe(AUDIO_BYTES, mime_type="audio/mpeg", idempotency_key="k")
+
+    body = json.loads(opener.requests[0].data.decode("utf-8"))  # type: ignore[attr-defined]
+    audio_part = body["input"][0]["content"][0]
+    assert audio_part["type"] == "input_audio"
+    assert audio_part["format"] == "mp3"
+    assert body["max_output_tokens"] == 8192
+
+
+@pytest.mark.parametrize("mime_type", ["audio/webm", "audio/mp4"])
+def test_non_wav_mp3_audio_fails_before_any_provider_call(mime_type: str) -> None:
+    opener = FakeOpener(response=FakeResponse(body=b"{}"))
+    adapter = _adapter(opener)
+
+    with pytest.raises(SpeechRecognitionUnsupportedFormat) as exc_info:
+        adapter.transcribe(AUDIO_BYTES, mime_type=mime_type, idempotency_key="k")
+
+    assert exc_info.value.code == "unsupported_format"
+    assert opener.requests == []
+
+
+def test_speaker_labels_normalize_and_estimates_clamp() -> None:
+    text = _segments_text(
+        [
+            {
+                "speaker": "Doctor",
+                "startSeconds": -5,
+                "endSeconds": 9999,
+                "text": "Take one tablet.",
+                "confidence": 1.4,
+            },
+            {
+                "speaker": "SPEAKER_00",
+                "start_seconds": 3,
+                "end_seconds": 2,
+                "text": "Unclear words.",
+                "confidence": -0.2,
+            },
+            {
+                "speaker": "Patient",
+                "startSeconds": 4,
+                "endSeconds": 5,
+                "text": "Okay, doctor.",
+                "confidence": 0.81,
+            },
+        ]
+    )
+    opener = FakeOpener(response=FakeResponse(body=_responses_payload(text)))
+
+    result = _adapter(opener).transcribe(AUDIO_BYTES, mime_type="audio/wav", idempotency_key="k")
+
+    first, second, third = result.segments
+    assert first.speaker == "clinician"
+    assert first.start_seconds == 0.0
+    assert first.end_seconds == 600.0
+    assert first.confidence == 1.0
+    assert second.speaker == "unclear"
+    assert second.start_seconds == 3.0
+    assert second.end_seconds == 3.0
+    assert second.confidence == 0.0
+    assert third.speaker == "patient"
+    assert third.confidence == 0.81
 
 
 @pytest.mark.parametrize(
@@ -172,31 +285,38 @@ def test_request_sends_pinned_model_decoding_idempotency_and_audio() -> None:
 )
 def test_provider_no_usable_speech_maps_to_no_speech_error(payload: object) -> None:
     opener = FakeOpener(response=FakeResponse(body=json.dumps(payload).encode()))
-    adapter = HttpSpeechRecognitionAdapter(
-        SpeechRecognitionConfig.from_settings(_settings()), opener=opener
-    )
+    adapter = _adapter(opener)
 
     with pytest.raises(NoUsableSpeech):
         adapter.transcribe(AUDIO_BYTES, mime_type="audio/wav", idempotency_key="k")
 
 
-def test_provider_refusal_json_and_http_4xx_map_to_refusal() -> None:
+def test_refusal_payload_content_part_and_http_4xx_map_to_refusal() -> None:
     refusal_body = json.dumps({"refused": True}).encode()
-    refusal_adapter = HttpSpeechRecognitionAdapter(
-        SpeechRecognitionConfig.from_settings(_settings()),
-        opener=FakeOpener(response=FakeResponse(body=refusal_body)),
-    )
+    refusal_adapter = _adapter(FakeOpener(response=FakeResponse(body=refusal_body)))
     with pytest.raises(SpeechRecognitionRefusal):
         refusal_adapter.transcribe(AUDIO_BYTES, mime_type="audio/wav", idempotency_key="k")
+
+    content_refusal = json.dumps(
+        {
+            "status": "completed",
+            "output": [
+                {
+                    "type": "message",
+                    "content": [{"type": "refusal", "refusal": "cannot transcribe"}],
+                }
+            ],
+        }
+    ).encode()
+    content_adapter = _adapter(FakeOpener(response=FakeResponse(body=content_refusal)))
+    with pytest.raises(SpeechRecognitionRefusal):
+        content_adapter.transcribe(AUDIO_BYTES, mime_type="audio/wav", idempotency_key="k")
 
     for status in (400, 401, 403, 422):
         error = urllib.error.HTTPError(
             "https://asr.example.invalid", status, "error", {}, None  # type: ignore[arg-type]
         )
-        adapter = HttpSpeechRecognitionAdapter(
-            SpeechRecognitionConfig.from_settings(_settings()),
-            opener=FakeOpener(error=error),
-        )
+        adapter = _adapter(FakeOpener(error=error))
         with pytest.raises(SpeechRecognitionRefusal):
             adapter.transcribe(AUDIO_BYTES, mime_type="audio/wav", idempotency_key="k")
 
@@ -214,10 +334,7 @@ def test_provider_refusal_json_and_http_4xx_map_to_refusal() -> None:
 def test_provider_http_statuses_map_to_settled_error_kinds(
     status: int, expected: type[Exception]
 ) -> None:
-    adapter = HttpSpeechRecognitionAdapter(
-        SpeechRecognitionConfig.from_settings(_settings()),
-        opener=FakeOpener(response=FakeResponse(body=b"{}", status=status)),
-    )
+    adapter = _adapter(FakeOpener(response=FakeResponse(body=b"{}", status=status)))
     with pytest.raises(expected):
         adapter.transcribe(AUDIO_BYTES, mime_type="audio/wav", idempotency_key="k")
 
@@ -269,13 +386,16 @@ def test_provider_http_statuses_map_to_settled_error_kinds(
                 ]
             }
         ).encode(),
+        _responses_payload("not-json"),
+        _responses_payload(
+            '{"segments": [{"speaker": "patient", "startSeconds": 0, "endSeconds": 1, '
+            '"text": "hi", "confidence": Infinity}]}'
+        ),
+        json.dumps({"status": "incomplete", "output": []}).encode(),
     ],
 )
 def test_malformed_provider_output_maps_to_malformed_output(body: bytes) -> None:
-    adapter = HttpSpeechRecognitionAdapter(
-        SpeechRecognitionConfig.from_settings(_settings()),
-        opener=FakeOpener(response=FakeResponse(body=body)),
-    )
+    adapter = _adapter(FakeOpener(response=FakeResponse(body=body)))
     with pytest.raises(SpeechRecognitionMalformedOutput):
         adapter.transcribe(AUDIO_BYTES, mime_type="audio/wav", idempotency_key="k")
 
@@ -283,7 +403,6 @@ def test_malformed_provider_output_maps_to_malformed_output(body: bytes) -> None
 def test_timeout_and_unavailable_transport_mapping() -> None:
     config = SpeechRecognitionConfig.from_settings(_settings())
     timeout_cases = [
-        FakeOpener(error=TimeoutError()),
         FakeOpener(error=TimeoutError()),
         FakeOpener(error=urllib.error.URLError(TimeoutError())),
         FakeOpener(response=FakeResponse(body=b"", read_error=TimeoutError())),

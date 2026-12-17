@@ -1,9 +1,16 @@
 """Pinned language-model provider adapter boundary (FEAT-004, FEAT-005, NFR-019, NFR-020).
 
-The adapter owns provider configuration, request encoding, timeouts, and provider-response
-mapping. Provider types, credentials, and error bodies stay inside this module; services pass
-fixed system instructions separately from untrusted transcript data and receive only a parsed
-structured object.
+Production wire shape: Muse Ember 1.1 through the OpenAI-compatible Responses API (the
+C-017/C-018/C-019/C-023 client wire shapes are unchanged; this module is provider-facing
+only). Fixed system instructions travel as Responses ``instructions`` and the untrusted data
+payload travels separately as a user ``input_text`` JSON part, so transcript text is never
+merged into instructions (NFR-020). The Go gateway rejects the python-urllib default
+User-Agent (Cloudflare 403/1010), so every request carries an explicit MedClarity
+User-Agent. Reasoning output can exhaust small max_output_tokens budgets, so the sent
+budget is floored above the configured value.
+
+Provider types, credentials, and error bodies stay inside this module; services receive
+only a parsed structured object or a fixed safe error class.
 
 Tests inject deterministic offline fakes and never call a live provider.
 """
@@ -22,6 +29,8 @@ from pydantic import SecretStr
 from app.core.config import Settings
 
 _UNPINNED_VALUES = frozenset({"", "latest", "current", "default", "auto", "*"})
+USER_AGENT = "MedClarity-Server/1.0"
+_MIN_MAX_OUTPUT_TOKENS = 8192
 
 
 class LanguageModelConfigurationError(RuntimeError):
@@ -150,6 +159,72 @@ def _required_pinned(value: str | None, label: str) -> str:
 Opener = Callable[..., Any]
 
 
+def _structured_object(payload: dict[str, object]) -> dict[str, object]:
+    """Unwrap a Responses payload to the structured output object or a safe error."""
+    if payload.get("refused") is True or payload.get("status") == "refused":
+        raise LanguageModelRefusal()
+    if payload.get("status") == "incomplete":
+        raise LanguageModelMalformedOutput()
+    if payload.get("status") == "failed" or isinstance(payload.get("error"), dict):
+        raise LanguageModelProviderUnavailable()
+
+    if "output" in payload:
+        output = payload["output"]
+        if isinstance(output, list):
+            for item in output:
+                if not isinstance(item, dict):
+                    continue
+                content = item.get("content")
+                if not isinstance(content, list):
+                    continue
+                for part in content:
+                    if not isinstance(part, dict):
+                        continue
+                    if part.get("type") == "refusal":
+                        raise LanguageModelRefusal()
+                    if part.get("type") == "output_text":
+                        text = part.get("text")
+                        if not isinstance(text, str):
+                            raise LanguageModelMalformedOutput()
+                        try:
+                            parsed: object = json.loads(text)
+                        except json.JSONDecodeError:
+                            raise LanguageModelMalformedOutput() from None
+                        if not isinstance(parsed, dict):
+                            raise LanguageModelMalformedOutput()
+                        return {str(key): value for key, value in parsed.items()}
+            raise LanguageModelMalformedOutput()
+        if isinstance(output, str):
+            try:
+                parsed_output: object = json.loads(output)
+            except json.JSONDecodeError:
+                raise LanguageModelMalformedOutput() from None
+            if not isinstance(parsed_output, dict):
+                raise LanguageModelMalformedOutput()
+            return {str(key): value for key, value in parsed_output.items()}
+        if isinstance(output, dict):
+            return {str(key): value for key, value in output.items()}
+        raise LanguageModelMalformedOutput()
+
+    if "content" in payload:
+        content_value = payload["content"]
+        if isinstance(content_value, str):
+            try:
+                parsed_content: object = json.loads(content_value)
+            except json.JSONDecodeError:
+                raise LanguageModelMalformedOutput() from None
+            if not isinstance(parsed_content, dict):
+                raise LanguageModelMalformedOutput()
+            return {str(key): value for key, value in parsed_content.items()}
+        if isinstance(content_value, dict):
+            return {str(key): value for key, value in content_value.items()}
+        raise LanguageModelMalformedOutput()
+
+    if "items" in payload:
+        return {str(key): value for key, value in payload.items()}
+    raise LanguageModelMalformedOutput()
+
+
 def _parse_structured_output(raw: bytes) -> dict[str, object]:
     """Map a provider payload to a structured output object or a fixed safe error."""
     try:
@@ -158,31 +233,11 @@ def _parse_structured_output(raw: bytes) -> dict[str, object]:
         raise LanguageModelMalformedOutput() from None
     if not isinstance(payload, dict):
         raise LanguageModelMalformedOutput()
-    if payload.get("refused") is True or payload.get("status") == "refused":
-        raise LanguageModelRefusal()
-
-    output: object
-    if "output" in payload:
-        output = payload["output"]
-    elif "content" in payload:
-        output = payload["content"]
-    elif "items" in payload:
-        return {str(key): value for key, value in payload.items()}
-    else:
-        raise LanguageModelMalformedOutput()
-
-    if isinstance(output, str):
-        try:
-            output = json.loads(output)
-        except json.JSONDecodeError:
-            raise LanguageModelMalformedOutput() from None
-    if not isinstance(output, dict):
-        raise LanguageModelMalformedOutput()
-    return {str(key): value for key, value in output.items()}
+    return _structured_object({str(key): value for key, value in payload.items()})
 
 
 class HttpLanguageModelAdapter:
-    """Pinned HTTP JSON provider adapter using only the Python standard library."""
+    """Pinned Muse Responses adapter using only the Python standard library."""
 
     def __init__(
         self,
@@ -195,18 +250,25 @@ class HttpLanguageModelAdapter:
 
     def _build_request(self, request: LanguageModelRequest) -> urllib.request.Request:
         body = {
-            "provider": self._config.provider,
-            "model_id": self._config.model_id,
-            "model_version": self._config.model_version,
+            "model": self._config.model_id,
+            "instructions": request.system_prompt,
+            "input": [
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_text",
+                            "text": json.dumps(
+                                request.data, ensure_ascii=False, separators=(",", ":")
+                            ),
+                        }
+                    ],
+                }
+            ],
             "temperature": self._config.temperature,
             "top_p": self._config.top_p,
-            "max_output_tokens": self._config.max_output_tokens,
-            "prompt_version": request.prompt_version,
-            "schema_version": request.schema_version,
-            "response_schema": request.response_schema,
-            "system_prompt": request.system_prompt,
-            "data": request.data,
-            "idempotency_key": request.idempotency_key,
+            "max_output_tokens": max(self._config.max_output_tokens, _MIN_MAX_OUTPUT_TOKENS),
+            "text": {"format": {"type": "json_object"}},
         }
         encoded = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         return urllib.request.Request(
@@ -217,6 +279,8 @@ class HttpLanguageModelAdapter:
                 "Authorization": f"Bearer {self._config.api_key.get_secret_value()}",
                 "Content-Type": "application/json",
                 "Accept": "application/json",
+                "User-Agent": USER_AGENT,
+                "Idempotency-Key": request.idempotency_key,
             },
         )
 
