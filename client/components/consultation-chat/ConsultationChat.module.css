@@ -61,3 +61,29 @@
 :global([data-reduce-motion="true"]) .evidencePanelEnter {
   animation: none;
 }
+
+/* Explanation audio progress (FEAT-008): native progress styled only from tokens. */
+.audioProgress {
+  appearance: none;
+  width: 100%;
+  height: var(--mc-space-2);
+  border: none;
+  border-radius: var(--mc-radius-full);
+  background: var(--mc-component-audio-player-progress-track);
+  overflow: hidden;
+}
+
+.audioProgress::-webkit-progress-bar {
+  background: var(--mc-component-audio-player-progress-track);
+  border-radius: var(--mc-radius-full);
+}
+
+.audioProgress::-webkit-progress-value {
+  background: var(--mc-component-audio-player-progress-fill);
+  border-radius: var(--mc-radius-full);
+}
+
+.audioProgress::-moz-progress-bar {
+  background: var(--mc-component-audio-player-progress-fill);
+  border-radius: var(--mc-radius-full);
+}

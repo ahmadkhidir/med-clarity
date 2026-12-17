@@ -19,6 +19,7 @@ import {
   resolveStatementCitations,
 } from '@/lib/explanation/explanationView';
 import { formatTranscriptTimestamp, speakerLabel } from '@/lib/transcript/transcriptFormat';
+import { splitSentences } from '@/lib/explanation/explanationAudio';
 import { htmlLang } from '@/lib/follow_up/followUpView';
 import { EXPLANATION_TRANSLATION_LABELS } from '@/lib/explanation/translationCopy';
 import { AlertTriangleIcon, ClockIcon } from './ChatIcons';
@@ -39,6 +40,8 @@ export interface ExplanationViewProps {
   language?: ExplanationLanguage;
   /** Language picker trigger shown beside the explanation heading (FEAT-007). */
   headerAction?: ReactNode;
+  /** Sentence currently being read aloud (FEAT-008); null when not playing or paused. */
+  highlightedSentence?: { statementId: string; sentenceIndex: number } | null;
 }
 
 const SECTION_CARD_CLASS =
@@ -127,6 +130,41 @@ function CitationButton({
   );
 }
 
+/**
+ * Statement text with the sentence being read aloud marked (FEAT-008, C-021).
+ * Only the highlighted statement is split into sentences; every other
+ * statement keeps its plain text.
+ */
+function HighlightedStatementText({
+  text,
+  sentenceIndex,
+}: {
+  text: string;
+  sentenceIndex: number;
+}) {
+  const sentences = splitSentences(text);
+  if (sentenceIndex < 0 || sentenceIndex >= sentences.length) return <>{text}</>;
+  return (
+    <>
+      {sentences.map((sentence, index) => (
+        <span key={index}>
+          {index === sentenceIndex ? (
+            <mark
+              data-highlighted-sentence={index}
+              className="rounded-sm bg-primary-100 text-inherit"
+            >
+              {sentence}
+            </mark>
+          ) : (
+            sentence
+          )}
+          {index < sentences.length - 1 ? ' ' : ''}
+        </span>
+      ))}
+    </>
+  );
+}
+
 export function ExplanationView({
   statements,
   segmentsById,
@@ -134,6 +172,7 @@ export function ExplanationView({
   onOpenCitation,
   language = 'en-NG',
   headerAction,
+  highlightedSentence = null,
 }: ExplanationViewProps) {
   const sections = groupExplanationSections(statements, language);
 
@@ -203,7 +242,14 @@ export function ExplanationView({
                           warning ? 'text-warning-900' : 'text-text-primary'
                         }`}
                       >
-                        {statement.text}
+                        {highlightedSentence?.statementId === statement.id ? (
+                          <HighlightedStatementText
+                            text={statement.text}
+                            sentenceIndex={highlightedSentence.sentenceIndex}
+                          />
+                        ) : (
+                          statement.text
+                        )}
                       </p>
                       <div className="flex flex-col gap-space-2">
                         {citations.map((resolved) => (

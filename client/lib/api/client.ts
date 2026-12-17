@@ -10,6 +10,7 @@ import type {
   ConsultationAuth,
   ConsultationStatus,
   Explanation,
+  ExplanationAudioPart,
   ExplanationCitation,
   ExplanationLanguage,
   ExplanationReferenceField,
@@ -17,6 +18,7 @@ import type {
   ExplanationStatus,
   GetConsentResponse,
   GetConversationResponse,
+  GetExplanationAudioInput,
   GetExplanationResponse,
   GetRecordingStatusResponse,
   GetTranscriptResponse,
@@ -45,8 +47,8 @@ import type {
  * Typed HTTP client for the frozen MedClarity contracts used by the consent, recording,
  * transcript, visit summary, and grounded explanation flows.
  *
- * Anchors: C-004, C-006, C-008-C-018, C-020, C-022, C-023, C-028, FEAT-001, FEAT-002,
- * FEAT-003, FEAT-004, FEAT-005, FEAT-006, FEAT-009, NFR-015, NFR-020, NFR-021, NFR-035.
+ * Anchors: C-004, C-006, C-008-C-018, C-020-C-021, C-022, C-023, C-028, FEAT-001, FEAT-002,
+ * FEAT-003, FEAT-004, FEAT-005, FEAT-006, FEAT-008, FEAT-009, NFR-015, NFR-020, NFR-021, NFR-035.
  */
 
 export const DEFAULT_API_BASE_URL = 'http://localhost:8000';
@@ -294,6 +296,12 @@ export interface MedClarityApi {
     input: TranslateExplanationInput,
     options?: RequestOptions,
   ): Promise<TranslateExplanationResponse>;
+  getExplanationAudio(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: GetExplanationAudioInput,
+    options?: RequestOptions,
+  ): Promise<ExplanationAudioPart>;
   getConversation(
     consultationId: string,
     options: GetConversationOptions,
@@ -319,7 +327,9 @@ export interface SummaryApi {
   ): Promise<Consultation>;
 }
 
-/** Grounded explanation routes from C-018, C-019, and C-020 (FEAT-005, FEAT-007). */
+/**
+ * Grounded explanation routes from C-018, C-019, C-020, and C-021 (FEAT-005, FEAT-007, FEAT-008).
+ */
 export interface ExplanationApi {
   getExplanation(
     consultationId: string,
@@ -336,6 +346,12 @@ export interface ExplanationApi {
     input: TranslateExplanationInput,
     options?: RequestOptions,
   ): Promise<TranslateExplanationResponse>;
+  getExplanationAudio(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: GetExplanationAudioInput,
+    options?: RequestOptions,
+  ): Promise<ExplanationAudioPart>;
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
@@ -911,6 +927,36 @@ function parseAskFollowUpResponse(value: unknown): AskFollowUpResponse {
     reply: value.reply,
     citations: [...value.citations],
   };
+}
+
+/**
+ * Parses the required C-021 part headers (FEAT-008). A missing or out-of-range part is a
+ * contract violation, so the caller surfaces it as an invalid response rather than
+ * guessing playback metadata.
+ */
+function parseExplanationAudioPartHeaders(
+  headers: Headers,
+  requestedPart: number,
+): { durationSeconds: number; partIndex: number; partCount: number } {
+  const durationRaw = headers.get('X-Audio-Duration-Seconds');
+  const indexRaw = headers.get('X-Audio-Part-Index');
+  const countRaw = headers.get('X-Audio-Part-Count');
+  const durationSeconds = durationRaw === null ? NaN : Number(durationRaw);
+  const partIndex = indexRaw === null ? NaN : Number(indexRaw);
+  const partCount = countRaw === null ? NaN : Number(countRaw);
+  if (
+    !Number.isFinite(durationSeconds) ||
+    durationSeconds < 0 ||
+    !Number.isInteger(partIndex) ||
+    partIndex < 0 ||
+    !Number.isInteger(partCount) ||
+    partCount < 1 ||
+    partIndex !== requestedPart ||
+    partIndex >= partCount
+  ) {
+    throw invalidResponse('The explanation audio response did not match the contract.');
+  }
+  return { durationSeconds, partIndex, partCount };
 }
 
 function parseRetryAfterSeconds(value: string | null): number | null {
@@ -1538,6 +1584,38 @@ export class MedClarityApiClient
       acceptRanges: response.headers.get('accept-ranges'),
       contentRange: response.headers.get('content-range'),
     };
+  }
+
+  async getExplanationAudio(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: GetExplanationAudioInput,
+    options: RequestOptions = {},
+  ): Promise<ExplanationAudioPart> {
+    const part = input.part ?? 0;
+    const response = await this.fetchResponse(
+      `/consultations/${encodeURIComponent(consultationId)}/explanation/audio`,
+      {
+        method: 'POST',
+        headers: {
+          ...this.consultationHeaders(auth),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ language: input.language, part }),
+      },
+      options.signal,
+    );
+    if (!response.ok) {
+      const body = await readJson(response);
+      throw toHttpError(response.status, body);
+    }
+    const mimeType = normalizeMimeType(response.headers.get('content-type'));
+    if (mimeType !== 'audio/mpeg') {
+      throw invalidResponse('The explanation audio response did not match the contract.');
+    }
+    const headers = parseExplanationAudioPartHeaders(response.headers, part);
+    const blob = await response.blob();
+    return { blob, mimeType: 'audio/mpeg', ...headers };
   }
 }
 

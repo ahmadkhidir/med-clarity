@@ -445,3 +445,124 @@ describe('MedClarity API client translation contract (C-019, FEAT-007)', () => {
     expect(error).toMatchObject({ kind: 'invalid-response', retryable: true });
   });
 });
+
+describe('MedClarity API client explanation audio (C-021, FEAT-008)', () => {
+  function audioResponse(
+    headers: Record<string, string>,
+    status = 200,
+    body: unknown = null,
+  ): Response {
+    return new Response(body === null ? new Blob(['mp3'], { type: 'audio/mpeg' }) : JSON.stringify(body), {
+      status,
+      headers: {
+        'Content-Type': status === 200 ? 'audio/mpeg' : 'application/json',
+        ...headers,
+      },
+    });
+  }
+
+  const partHeaders = {
+    'X-Audio-Duration-Seconds': '12.5',
+    'X-Audio-Part-Index': '0',
+    'X-Audio-Part-Count': '2',
+  };
+
+  it('posts language and part, then parses the required part headers', async () => {
+    const fetchImpl = vi.fn(async () => audioResponse(partHeaders)) as unknown as typeof fetch;
+    const client = makeClient(fetchImpl);
+    const controller = new AbortController();
+
+    const result = await client.getExplanationAudio(
+      'consult/1',
+      { accessToken: 'signed-token', sessionKey: 'session-key-1' },
+      { language: 'ha', part: 0 },
+      { signal: controller.signal },
+    );
+
+    expect(result.durationSeconds).toBe(12.5);
+    expect(result.partIndex).toBe(0);
+    expect(result.partCount).toBe(2);
+    expect(result.mimeType).toBe('audio/mpeg');
+    expect(result.blob).toBeInstanceOf(Blob);
+    const [url, init] = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(url).toBe('http://api.test/consultations/consult%2F1/explanation/audio');
+    expect(init.method).toBe('POST');
+    expect(init.body).toBe(JSON.stringify({ language: 'ha', part: 0 }));
+    expect(init.signal).toBe(controller.signal);
+    expect(headersOf(init)).toMatchObject({
+      Authorization: 'Bearer signed-token',
+      'Content-Type': 'application/json',
+    });
+  });
+
+  it('defaults to part 0 when no part is requested', async () => {
+    const fetchImpl = vi.fn(async () => audioResponse(partHeaders)) as unknown as typeof fetch;
+    await makeClient(fetchImpl).getExplanationAudio(
+      'consult-1',
+      { accessToken: 'signed-token' },
+      { language: 'en-NG' },
+    );
+    const [, init] = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(init.body).toBe(JSON.stringify({ language: 'en-NG', part: 0 }));
+  });
+
+  it('propagates audio_unavailable 422 for a language without a voice', async () => {
+    const fetchImpl = vi.fn(async () =>
+      audioResponse({}, 422, {
+        error: {
+          code: 'audio_unavailable',
+          message: 'Audio is not available in Yoruba.',
+          correlationId: 'corr-audio',
+          retryable: false,
+        },
+      }),
+    ) as unknown as typeof fetch;
+
+    const error = await makeClient(fetchImpl)
+      .getExplanationAudio('consult-1', { accessToken: 'signed-token' }, { language: 'yo' })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 422, code: 'audio_unavailable', retryable: false });
+  });
+
+  it('propagates a retryable 502 provider failure', async () => {
+    const fetchImpl = vi.fn(async () =>
+      audioResponse({}, 502, {
+        error: {
+          code: 'provider_unavailable',
+          message: 'Speech synthesis failed.',
+          correlationId: 'corr-audio',
+          retryable: true,
+        },
+      }),
+    ) as unknown as typeof fetch;
+
+    const error = await makeClient(fetchImpl)
+      .getExplanationAudio('consult-1', { accessToken: 'signed-token' }, { language: 'en-NG' })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 502, retryable: true });
+  });
+
+  it('rejects responses with missing or mismatched part headers', async () => {
+    const missing = vi.fn(async () => audioResponse({ 'X-Audio-Part-Count': '1' })) as unknown as typeof fetch;
+    const missingError = await makeClient(missing)
+      .getExplanationAudio('consult-1', { accessToken: 'signed-token' }, { language: 'en-NG' })
+      .catch((caught: unknown) => caught);
+    expect(missingError).toMatchObject({ kind: 'invalid-response' });
+
+    const mismatched = vi.fn(async () =>
+      audioResponse({ ...partHeaders, 'X-Audio-Part-Index': '1' }),
+    ) as unknown as typeof fetch;
+    const mismatchError = await makeClient(mismatched)
+      .getExplanationAudio(
+        'consult-1',
+        { accessToken: 'signed-token' },
+        { language: 'en-NG', part: 0 },
+      )
+      .catch((caught: unknown) => caught);
+    expect(mismatchError).toMatchObject({ kind: 'invalid-response' });
+  });
+});

@@ -102,7 +102,6 @@ import {
   TRANSLATION_FAILED_TITLE,
   TRANSLATION_RETRY_LABEL,
   audioUnavailableMessage,
-  listenButtonLabel,
   translationFailedMessage,
   translatingStatus,
 } from '@/lib/explanation/translationCopy';
@@ -139,7 +138,6 @@ import { ChatLoadingSkeleton } from './ChatLoadingSkeleton';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
-  PlayIcon,
   RetryIcon,
   TrashIcon,
   WifiOffIcon,
@@ -163,13 +161,21 @@ import {
   type SummarySourceSelection,
 } from './VisitSummaryView';
 import { useTranscriptAudio } from './useTranscriptAudio';
+import { ExplanationAudioPlayer } from './ExplanationAudioPlayer';
+import { useExplanationAudio } from './useExplanationAudio';
+import {
+  buildExplanationSentences,
+  sentenceWeights,
+} from '@/lib/explanation/explanationAudio';
 
 /**
- * Consultation Chat screen composition for FEAT-003-FEAT-007 (screen
+ * Consultation Chat screen composition for FEAT-003-FEAT-008 (screen
  * 04-consultation-chat).
  *
  * Boots from the stored consultation flow (C-004 signed link) and reads C-006, C-013, C-015,
- * C-017, C-018, and C-020. Language switching loads other versions through C-019 (FEAT-007). While transcription, summary extraction, or explanation generation
+ * C-017, C-018, C-020, and C-021. Language switching loads other versions through C-019 (FEAT-007)
+ * and stops explanation audio (FEAT-008); the audio player reads the ready explanation through
+ * C-021 with play, pause, replay, and ordered part queueing. While transcription, summary extraction, or explanation generation
  * is processing it polls and stops cleanly on unmount or offline; a provider failure offers
  * C-016, C-028, or C-020 retry. A ready explanation replaces the visit summary in the
  * Explanation tab while the Transcript tab stays available; no summary, explanation, or
@@ -188,6 +194,7 @@ export type ConsultationChatApi = Pick<
   | 'getExplanation'
   | 'retryExplanation'
   | 'translateExplanation'
+  | 'getExplanationAudio'
 > &
   Pick<RecordingApi, 'getRecordingStatus' | 'getRecordingAudio'> &
   SummaryApi &
@@ -211,9 +218,6 @@ const SECONDARY_BUTTON_CLASS =
   'inline-flex min-h-control w-full items-center justify-center gap-space-2 rounded-md border-1 border-neutral-500 bg-surface p-space-4 font-body text-label text-text-primary transition-colors hover:bg-primary-100 disabled:cursor-not-allowed disabled:border-neutral-300 disabled:bg-surface-secondary disabled:text-text-secondary';
 const SECONDARY_LINK_CLASS =
   'inline-flex min-h-control w-full items-center justify-center gap-space-2 rounded-md border-1 border-neutral-500 bg-surface p-space-4 font-body text-label text-text-primary transition-colors hover:bg-primary-100';
-const DISABLED_AUDIO_BUTTON_CLASS =
-  'inline-flex min-h-touch-target items-center justify-center gap-space-2 rounded-md border-1 border-neutral-300 bg-surface-secondary px-space-4 py-space-2 font-body text-label text-text-secondary disabled:cursor-not-allowed';
-
 function ChatHeader({
   consultation,
   recording,
@@ -1218,6 +1222,8 @@ export function ConsultationChatScreen({
         return;
       }
       setLanguagePickerOpen(false);
+      // Changing language stops audio playback; the new language is offered for play (FEAT-008).
+      explanationAudioRef.current.stop();
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         dispatchTranslation({ type: 'translation/failed', language: targetLanguage });
         return;
@@ -1598,6 +1604,52 @@ export function ConsultationChatScreen({
     revokeObjectUrl,
   });
 
+  // Explanation audio (FEAT-008, C-021): voice languages play their own version;
+  // voice-less languages (pcm, yo, ig) offer the English audio, which reads the
+  // en-NG explanation while the translated text and notice stay visible.
+  const displayedExplanationLanguage = explanation.explanation?.language ?? null;
+  const explanationAudioLanguage =
+    displayedExplanationLanguage === null
+      ? null
+      : hasExplanationAudioVoice(displayedExplanationLanguage)
+        ? displayedExplanationLanguage
+        : 'en-NG';
+  const explanationSentences = useMemo(
+    () =>
+      buildExplanationSentences(
+        explanation.statements,
+        displayedExplanationLanguage ?? 'en-NG',
+      ),
+    [displayedExplanationLanguage, explanation.explanation?.id, explanation.statements],
+  );
+  const explanationSentenceWeights = useMemo(
+    () => sentenceWeights(explanationSentences),
+    [explanationSentences],
+  );
+  const explanationAudio = useExplanationAudio({
+    api,
+    consultationId,
+    auth,
+    language: explanationAudioLanguage,
+    sentenceWeights: explanationSentenceWeights,
+    enabled: Boolean(auth && explanationAudioLanguage),
+    audioFactory,
+    createObjectUrl,
+    revokeObjectUrl,
+  });
+  const explanationAudioRef = useRef(explanationAudio);
+  explanationAudioRef.current = explanationAudio;
+  const highlightedSentenceRef =
+    explanationAudio.state.highlightedSentenceIndex !== null
+      ? (explanationSentences[explanationAudio.state.highlightedSentenceIndex] ?? null)
+      : null;
+  const transcriptAudioStatus = transcriptAudio.state.status;
+  useEffect(() => {
+    if (transcriptAudioStatus === 'playing') {
+      explanationAudioRef.current.pause();
+    }
+  }, [transcriptAudioStatus]);
+
   const segmentsById = useMemo(() => {
     const map = new Map<string, TranscriptSegment>();
     for (const segment of state.segments) map.set(segment.id, segment);
@@ -1608,6 +1660,7 @@ export function ConsultationChatScreen({
     (tab: 'explanation' | 'transcript'): void => {
       if (tab === stateRef.current.activeTab) return;
       if (transcriptAudio.state.status === 'playing') transcriptAudio.pause();
+      explanationAudioRef.current.pause();
       setEvidence(null);
       setCitationSelection(null);
       setMessageCitationSelection(null);
@@ -2044,25 +2097,33 @@ export function ConsultationChatScreen({
                         </span>{' '}
                         {AUDIO_UNAVAILABLE_ENGLISH_OFFER}
                       </p>
-                      <div>
-                        <button
-                          type="button"
-                          disabled
-                          aria-describedby="explanation-audio-unavailable"
-                          className={DISABLED_AUDIO_BUTTON_CLASS}
-                        >
-                          <PlayIcon className="size-icon shrink-0" />
-                          <span>{listenButtonLabel(explanation.explanation.language)}</span>
-                        </button>
-                      </div>
                     </section>
                   )}
+                {explanation.explanation && explanationAudioLanguage && (
+                  <ExplanationAudioPlayer
+                    audio={explanationAudio}
+                    audioLanguage={explanationAudioLanguage}
+                    onPlayIntent={() => {
+                      if (transcriptAudio.state.status === 'playing') {
+                        transcriptAudio.pause();
+                      }
+                    }}
+                  />
+                )}
                 <ExplanationView
                   statements={explanation.statements}
                   segmentsById={segmentsById}
                   selectedCitationId={citationSelection?.citation.id ?? null}
                   onOpenCitation={handleOpenCitation}
                   language={explanation.explanation?.language ?? 'en-NG'}
+                  highlightedSentence={
+                    highlightedSentenceRef
+                      ? {
+                          statementId: highlightedSentenceRef.statementId,
+                          sentenceIndex: highlightedSentenceRef.sentenceIndex,
+                        }
+                      : null
+                  }
                   headerAction={
                     explanation.explanation ? (
                       <LanguagePickerTrigger

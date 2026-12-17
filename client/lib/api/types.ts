@@ -277,6 +277,24 @@ export interface TranslateExplanationInput {
 /** C-019 response envelope; same shape as C-018 for the requested language version. */
 export type TranslateExplanationResponse = GetExplanationResponse;
 
+/** C-021 request body (FEAT-008); `part` is a transport-only zero-based part index. */
+export interface GetExplanationAudioInput {
+  language: ExplanationLanguage;
+  part?: number;
+}
+
+/**
+ * One C-021 audio part (FEAT-008). Duration, index, and count are transport-only headers;
+ * the explanation text itself stays in the C-018 version and is never carried here.
+ */
+export interface ExplanationAudioPart {
+  blob: Blob;
+  mimeType: 'audio/mpeg';
+  durationSeconds: number;
+  partIndex: number;
+  partCount: number;
+}
+
 /** Message.role values from .contracts/schemas/Message.json (C-022, C-023, FEAT-006). */
 export type MessageRole = 'patient' | 'agent';
 
