@@ -207,6 +207,11 @@ export type ConsultationChatApi = Pick<
 
 export interface ConsultationChatScreenProps {
   consultationId: string;
+  /**
+   * Opened from History (FEAT-011): when no tab token for this consultation is stored,
+   * restore through same-session authorization instead of the missing-link state.
+   */
+  restoreViaSession?: boolean;
   /** Injectable typed API client for deterministic component tests. */
   api?: ConsultationChatApi;
   /** Injectable poll interval for deterministic tests. */
@@ -271,6 +276,7 @@ function ChatHeader({
 
 export function ConsultationChatScreen({
   consultationId,
+  restoreViaSession = false,
   api: injectedApi,
   pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   audioFactory,
@@ -636,7 +642,19 @@ export function ConsultationChatScreen({
     }
 
     const flow = loadConsultationFlow();
-    if (!flow || flow.consultationId !== consultationId) {
+    const sessionKey = getOrCreateSessionKey();
+    let activeAuth: ConsultationAuth;
+    if (flow && flow.consultationId === consultationId) {
+      activeAuth = {
+        accessToken: flow.accessToken,
+        sessionKey,
+      };
+    } else if (restoreViaSession) {
+      // History restore (FEAT-011): the browser session key that listed this consultation
+      // authorizes reopening it without the original tab token. No bearer is sent, so the
+      // server resolves owning-session access and a foreign session stays unauthorized (C-006).
+      activeAuth = { sessionKey };
+    } else {
       setAuth(null);
       dispatch({
         type: 'load/failed',
@@ -644,12 +662,6 @@ export function ConsultationChatScreen({
       });
       return;
     }
-
-    const sessionKey = getOrCreateSessionKey();
-    const activeAuth: ConsultationAuth = {
-      accessToken: flow.accessToken,
-      sessionKey,
-    };
     setAuth(activeAuth);
     const isCurrent = () => mountedRef.current && seq === loadSeqRef.current;
 
@@ -681,7 +693,7 @@ export function ConsultationChatScreen({
       }
       dispatch({ type: 'load/failed', failure });
     }
-  }, [api, consultationId, resolveConsultation]);
+  }, [api, consultationId, restoreViaSession, resolveConsultation]);
 
   useEffect(() => {
     mountedRef.current = true;
