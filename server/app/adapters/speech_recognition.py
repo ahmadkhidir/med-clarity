@@ -4,8 +4,10 @@ Production wire shape: Muse Ember 1.1 through the OpenAI-compatible Responses AP
 client wire shape is unchanged; this module is provider-facing only). Audio is sent as a
 base64 input_audio part (wav or mp3) with fixed transcription instructions kept separate
 from the audio, and the reply is one JSON object of segments. The Go gateway rejects the
-python-urllib default User-Agent (Cloudflare 403/1010), so every request carries an
-explicit MedClarity User-Agent. Reasoning output can exhaust small max_output_tokens
+python-urllib default User-Agent (Cloudflare 403/1010) and returns MissingSessionID/400
+without the x-opencode-session routing header (verified live 2026-12-17 on the Responses
+endpoint), so every request carries an explicit MedClarity User-Agent and session header.
+Reasoning output can exhaust small max_output_tokens
 budgets, so the sent budget is floored above the configured value.
 
 Provider speaker labels are normalized to clinician/patient here (anything unattributable
@@ -34,6 +36,8 @@ from app.core.config import Settings
 
 _UNPINNED_VALUES = frozenset({"", "latest", "current", "default", "auto", "*"})
 USER_AGENT = "MedClarity-Server/1.0"
+OPENCODE_SESSION_HEADER = "x-opencode-session"
+OPENCODE_SESSION_ID = "medclarity-server"
 _MIN_MAX_OUTPUT_TOKENS = 8192
 _MAX_SEGMENT_SECONDS = 600.0
 _AUDIO_FORMATS = {
@@ -413,8 +417,10 @@ class HttpSpeechRecognitionAdapter:
                     "content": [
                         {
                             "type": "input_audio",
-                            "audio": base64.b64encode(audio).decode("ascii"),
-                            "format": _audio_format(mime_type),
+                            "input_audio": {
+                                "data": base64.b64encode(audio).decode("ascii"),
+                                "format": _audio_format(mime_type),
+                            },
                         }
                     ],
                 }
@@ -433,6 +439,7 @@ class HttpSpeechRecognitionAdapter:
                 "Content-Type": "application/json",
                 "Accept": "application/json",
                 "User-Agent": USER_AGENT,
+                OPENCODE_SESSION_HEADER: OPENCODE_SESSION_ID,
                 "Idempotency-Key": idempotency_key,
             },
         )

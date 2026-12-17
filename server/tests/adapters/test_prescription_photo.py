@@ -115,6 +115,21 @@ def test_config_reads_shared_pinned_language_model_settings() -> None:
     assert isinstance(adapter, HttpPrescriptionPhotoAdapter)
 
 
+def _responses_payload(text: str) -> bytes:
+    payload = {
+        "id": "resp_fixture",
+        "status": "completed",
+        "output": [
+            {"type": "reasoning", "summary": []},
+            {
+                "type": "message",
+                "content": [{"type": "output_text", "text": text}],
+            },
+        ],
+    }
+    return json.dumps(payload).encode()
+
+
 def test_request_sends_image_part_and_keeps_instructions_separate() -> None:
     opener = FakeOpener(response=FakeResponse(body=_medicines_payload()))
     adapter = _adapter(opener)
@@ -127,16 +142,74 @@ def test_request_sends_image_part_and_keeps_instructions_separate() -> None:
     assert opener.timeouts == [9.0]
 
     request = opener.requests[0]
+    headers = {key.lower(): value for key, value in request.headers.items()}  # type: ignore[attr-defined]
+    assert headers["authorization"] == f"Bearer {SECRET_KEY}"
+    assert headers["user-agent"] == "MedClarity-Server/1.0"
+    assert not headers["user-agent"].lower().startswith("python-urllib")
+    # Go gateway returns MissingSessionID/400 without x-opencode-session (#131).
+    assert headers["x-opencode-session"] == "medclarity-server"
+    assert headers["idempotency-key"] == "photo-run-1"
+
     body = json.loads(request.data)  # type: ignore[attr-defined]
-    assert body["model_id"] == "muse-ember-fixture-v1"
-    assert body["idempotency_key"] == "photo-run-1"
-    assert "printed medicine" in body["system_prompt"]
+    # Responses wire shape (#131), not the former provider/model_id body.
+    assert body["model"] == "muse-ember-fixture-v1"
+    assert "model_id" not in body
+    assert "idempotency_key" not in body
+    assert "system_prompt" not in body
+    assert "printed medicine" in body["instructions"]
+    # Instructions must declare exact field names, or the model invents name/dose (#131 live).
+    assert "medicineName" in body["instructions"]
+    assert "printedDose" in body["instructions"]
+    assert body["temperature"] == 0.0
+    assert body["top_p"] == 1.0
+    assert body["max_output_tokens"] == 8192
+    assert body["text"] == {"format": {"type": "json_object"}}
     content = body["input"][0]["content"]
+    assert len(content) == 1
     image_part = next(part for part in content if part["type"] == "input_image")
     expected_url = "data:image/jpeg;base64," + base64.b64encode(PHOTO_BYTES).decode()
     assert image_part["image_url"] == expected_url
     # Raw photo bytes never appear unencoded in the request body.
     assert b"PATIENT_PHOTO_SECRET_MARKER" not in request.data  # type: ignore[attr-defined]
+
+
+def test_responses_output_text_payload_is_parsed() -> None:
+    text = json.dumps(
+        {
+            "readable": True,
+            "medicines": [
+                {
+                    "medicineName": "Paracetamol",
+                    "strength": "500 mg",
+                    "printedDose": "One tablet twice daily",
+                    "confidence": 0.92,
+                }
+            ],
+        }
+    )
+    opener = FakeOpener(response=FakeResponse(body=_responses_payload(text)))
+    result = _adapter(opener).read_photo(
+        PHOTO_BYTES, mime_type="image/jpeg", idempotency_key="photo-run-responses"
+    )
+    assert len(result.medicines) == 1
+    assert result.medicines[0].medicine_name == "Paracetamol"
+
+    refusal_body = json.dumps(
+        {
+            "status": "completed",
+            "output": [
+                {
+                    "type": "message",
+                    "content": [{"type": "refusal", "refusal": "cannot read"}],
+                }
+            ],
+        }
+    ).encode()
+    refusal_opener = FakeOpener(response=FakeResponse(body=refusal_body))
+    with pytest.raises(PrescriptionPhotoRefusal):
+        _adapter(refusal_opener).read_photo(
+            PHOTO_BYTES, mime_type="image/jpeg", idempotency_key="photo-run-refusal"
+        )
 
 
 def test_unreadable_payload_returns_no_medicines() -> None:

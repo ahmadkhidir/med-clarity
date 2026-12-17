@@ -22,6 +22,9 @@ from pydantic import SecretStr
 from app.core.config import Settings
 
 _UNPINNED_VALUES = frozenset({"", "latest", "current", "default", "auto", "*"})
+USER_AGENT = "MedClarity-Server/1.0"
+OPENCODE_SESSION_HEADER = "x-opencode-session"
+OPENCODE_SESSION_ID = "medclarity-server"
 
 
 class SpeechSynthesisConfigurationError(RuntimeError):
@@ -210,6 +213,8 @@ class HttpSpeechSynthesisAdapter:
                 "Authorization": f"Bearer {self._config.api_key.get_secret_value()}",
                 "Content-Type": "application/json",
                 "Accept": "audio/mpeg",
+                "User-Agent": USER_AGENT,
+                OPENCODE_SESSION_HEADER: OPENCODE_SESSION_ID,
             },
         )
 

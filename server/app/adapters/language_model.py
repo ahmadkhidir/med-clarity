@@ -5,8 +5,10 @@ C-017/C-018/C-019/C-023 client wire shapes are unchanged; this module is provide
 only). Fixed system instructions travel as Responses ``instructions`` and the untrusted data
 payload travels separately as a user ``input_text`` JSON part, so transcript text is never
 merged into instructions (NFR-020). The Go gateway rejects the python-urllib default
-User-Agent (Cloudflare 403/1010), so every request carries an explicit MedClarity
-User-Agent. Reasoning output can exhaust small max_output_tokens budgets, so the sent
+User-Agent (Cloudflare 403/1010) and returns MissingSessionID/400 without the
+x-opencode-session routing header (verified live 2026-12-17 on the Responses endpoint),
+so every request carries an explicit MedClarity User-Agent and session header.
+Reasoning output can exhaust small max_output_tokens budgets, so the sent
 budget is floored above the configured value.
 
 Provider types, credentials, and error bodies stay inside this module; services receive
@@ -30,6 +32,8 @@ from app.core.config import Settings
 
 _UNPINNED_VALUES = frozenset({"", "latest", "current", "default", "auto", "*"})
 USER_AGENT = "MedClarity-Server/1.0"
+OPENCODE_SESSION_HEADER = "x-opencode-session"
+OPENCODE_SESSION_ID = "medclarity-server"
 _MIN_MAX_OUTPUT_TOKENS = 8192
 
 
@@ -280,6 +284,7 @@ class HttpLanguageModelAdapter:
                 "Content-Type": "application/json",
                 "Accept": "application/json",
                 "User-Agent": USER_AGENT,
+                OPENCODE_SESSION_HEADER: OPENCODE_SESSION_ID,
                 "Idempotency-Key": request.idempotency_key,
             },
         )
