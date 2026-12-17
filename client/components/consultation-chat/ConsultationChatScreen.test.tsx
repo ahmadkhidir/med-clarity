@@ -233,6 +233,7 @@ class FakeAudio {
   src: string;
   currentTime = 0;
   paused = true;
+  muted = false;
   play = vi.fn(async () => {
     this.paused = false;
   });
@@ -337,6 +338,16 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
         throw new Error('translateExplanation was not stubbed for this test');
       }),
   );
+  const getExplanationAudio = vi.fn(
+    overrides.getExplanationAudio as ConsultationChatApi['getExplanationAudio'] ??
+      (async () => ({
+        blob: new Blob(['mp3'], { type: 'audio/mpeg' }),
+        mimeType: 'audio/mpeg' as const,
+        durationSeconds: 30,
+        partIndex: 0,
+        partCount: 1,
+      })),
+  );
   const api = {
     getConsultation,
     getRecordingStatus,
@@ -348,6 +359,7 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
     getExplanation,
     retryExplanation,
     translateExplanation,
+    getExplanationAudio,
     getConversation,
     askFollowUp,
     getRecordingAudio,
@@ -364,6 +376,7 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
     getExplanation,
     retryExplanation,
     translateExplanation,
+    getExplanationAudio,
     getConversation,
     askFollowUp,
     getRecordingAudio,
@@ -1793,7 +1806,8 @@ describe('Consultation Chat language switching (FEAT-007, C-018, C-019)', () => 
 
     expect(screen.getByText('Audio is not available in Yoruba.')).toBeVisible();
     expect(screen.getByText('You can listen in English instead.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Listen in Yoruba' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Listen in Yoruba' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Play explanation audio' })).toBeEnabled();
     expect(
       screen.getByRole('button', { name: 'Choose explanation language, current: Yoruba' }),
     ).toBeVisible();
@@ -1933,3 +1947,270 @@ describe('Consultation Chat language switching (FEAT-007, C-018, C-019)', () => 
   });
 });
 
+
+describe('Consultation Chat explanation audio (FEAT-008, C-021)', () => {
+  function audioReadyApi(overrides: Parameters<typeof defaultApi>[0] = {}) {
+    return defaultApi({
+      getVisitSummary: async () => ({ summary, items: richSummaryItems }),
+      getExplanation: async () => ({ explanation, statements: explanationStatements }),
+      ...overrides,
+    });
+  }
+
+  function trackingAudioFactory(audios: FakeAudio[]) {
+    return vi.fn((src: string) => {
+      const audio = new FakeAudio(src);
+      audio.play.mockImplementation(async () => {
+        audio.paused = false;
+      });
+      audios.push(audio);
+      return audio as unknown as HTMLAudioElement;
+    });
+  }
+
+  it('does not fetch or play before a tap, then plays with highlight, pause/resume, and replay', async () => {
+    const audios: FakeAudio[] = [];
+    const { api, getExplanationAudio } = audioReadyApi();
+    const user = userEvent.setup();
+    renderScreen(api, { audioFactory: trackingAudioFactory(audios) });
+    await expectState('explanation');
+
+    expect(getExplanationAudio).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Pause explanation audio' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Play explanation audio' }));
+    expect(await screen.findByRole('button', { name: 'Pause explanation audio' })).toBeVisible();
+    expect(getExplanationAudio).toHaveBeenCalledTimes(1);
+    expect(getExplanationAudio).toHaveBeenCalledWith(
+      CONSULTATION_ID,
+      expect.objectContaining({ accessToken: 'signed-token' }),
+      { language: 'en-NG', part: 0 },
+      expect.anything(),
+    );
+    expect(audios).toHaveLength(1);
+
+    expect(document.querySelector('mark')?.textContent).toContain('blood pressure');
+    act(() => {
+      audios[0].currentTime = 15;
+      audios[0].emit('timeupdate');
+    });
+    await waitFor(() =>
+      expect(document.querySelector('mark')?.textContent).toContain('tablet'),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Pause explanation audio' }));
+    expect(audios[0].pause).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Play explanation audio' })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Play explanation audio' }));
+    expect(await screen.findByRole('button', { name: 'Pause explanation audio' })).toBeVisible();
+    expect(getExplanationAudio).toHaveBeenCalledTimes(1);
+
+    audios[0].currentTime = 20;
+    await user.click(screen.getByRole('button', { name: 'Replay explanation audio' }));
+    expect(await screen.findByRole('button', { name: 'Pause explanation audio' })).toBeVisible();
+    expect(audios[0].currentTime).toBe(0);
+    expect(getExplanationAudio).toHaveBeenCalledTimes(1);
+  });
+
+  it('queues the next part before the current one ends and continues in order', async () => {
+    const audios: FakeAudio[] = [];
+    const getExplanationAudio = vi.fn(
+      async (_id: string, _auth: unknown, input: { part?: number }) => {
+        const part = input.part ?? 0;
+        return {
+          blob: new Blob(['mp3'], { type: 'audio/mpeg' }),
+          mimeType: 'audio/mpeg' as const,
+          durationSeconds: 10,
+          partIndex: part,
+          partCount: 2,
+        };
+      },
+    );
+    const { api } = audioReadyApi({ getExplanationAudio });
+    const user = userEvent.setup();
+    renderScreen(api, { audioFactory: trackingAudioFactory(audios) });
+    await expectState('explanation');
+
+    await user.click(screen.getByRole('button', { name: 'Play explanation audio' }));
+    expect(await screen.findByRole('button', { name: 'Pause explanation audio' })).toBeVisible();
+    await waitFor(() => expect(getExplanationAudio).toHaveBeenCalledTimes(2));
+    expect(getExplanationAudio.mock.calls[1][2]).toEqual({ language: 'en-NG', part: 1 });
+
+    act(() => {
+      audios[0].emit('ended');
+    });
+    await waitFor(() => expect(audios).toHaveLength(2));
+    expect(audios[1].play).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(document.querySelector('mark')?.textContent).toContain('Return right away'),
+    );
+    expect(
+      (screen.getByRole('progressbar') as HTMLProgressElement).value,
+    ).toBe(50);
+  });
+
+  it('keeps the text and offers retry when audio generation fails with 502', async () => {
+    const audios: FakeAudio[] = [];
+    const getExplanationAudio = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new ApiError({ kind: 'http', status: 502, code: 'provider_unavailable', message: 'failed', retryable: true }),
+      )
+      .mockResolvedValue({
+        blob: new Blob(['mp3'], { type: 'audio/mpeg' }),
+        mimeType: 'audio/mpeg' as const,
+        durationSeconds: 30,
+        partIndex: 0,
+        partCount: 1,
+      });
+    const { api } = audioReadyApi({ getExplanationAudio });
+    const user = userEvent.setup();
+    renderScreen(api, { audioFactory: trackingAudioFactory(audios) });
+    await expectState('explanation');
+
+    await user.click(screen.getByRole('button', { name: 'Play explanation audio' }));
+    expect(
+      await screen.findByText("We couldn't generate the audio. Your explanation stays here."),
+    ).toBeVisible();
+    expect(screen.getByText('Your blood pressure is higher than normal today.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Pause explanation audio' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Retry audio' }));
+    expect(await screen.findByRole('button', { name: 'Pause explanation audio' })).toBeVisible();
+    expect(getExplanationAudio).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves the play control visible when the device blocks playback', async () => {
+    const audios: FakeAudio[] = [];
+    const { api } = audioReadyApi();
+    const user = userEvent.setup();
+    const factory = vi.fn((src: string) => {
+      const audio = new FakeAudio(src);
+      audio.play
+        .mockRejectedValueOnce(new DOMException('blocked', 'NotAllowedError'))
+        .mockImplementation(async () => {
+          audio.paused = false;
+        });
+      audios.push(audio);
+      return audio as unknown as HTMLAudioElement;
+    });
+    renderScreen(api, { audioFactory: factory });
+    await expectState('explanation');
+
+    await user.click(screen.getByRole('button', { name: 'Play explanation audio' }));
+    expect(await screen.findByText('Audio is ready. Tap play to listen.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Pause explanation audio' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Play explanation audio' })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Play explanation audio' }));
+    expect(await screen.findByRole('button', { name: 'Pause explanation audio' })).toBeVisible();
+  });
+
+  it('does not claim audio played when the element is muted', async () => {
+    const audios: FakeAudio[] = [];
+    const { api } = audioReadyApi();
+    const user = userEvent.setup();
+    const factory = vi.fn((src: string) => {
+      const audio = new FakeAudio(src);
+      audio.muted = true;
+      audio.play.mockImplementation(async () => {
+        audio.paused = false;
+      });
+      audios.push(audio);
+      return audio as unknown as HTMLAudioElement;
+    });
+    renderScreen(api, { audioFactory: factory });
+    await expectState('explanation');
+
+    await user.click(screen.getByRole('button', { name: 'Play explanation audio' }));
+    expect(await screen.findByText('Audio is ready. Tap play to listen.')).toBeVisible();
+    expect(audios[0].pause).toHaveBeenCalled();
+    expect(screen.queryByText('Playing audio')).toBeNull();
+  });
+
+  it('offers English audio that plays en-NG for a language without a voice', async () => {
+    const audios: FakeAudio[] = [];
+    const { api, getExplanationAudio } = audioReadyApi({
+      translateExplanation: async () => ({
+        explanation: yorubaExplanation,
+        statements: yorubaStatements,
+      }),
+    });
+    const user = userEvent.setup();
+    renderScreen(api, { audioFactory: trackingAudioFactory(audios) });
+    await expectState('explanation');
+
+    await user.click(
+      screen.getByRole('button', { name: 'Choose explanation language, current: English (Nigeria)' }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Choose explanation language' });
+    await user.click(within(dialog).getByRole('radio', { name: 'Yoruba' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Apply language' }));
+    await waitFor(() =>
+      expect(screen.getByText('Audio is not available in Yoruba.')).toBeVisible(),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Play explanation audio' }));
+    expect(await screen.findByRole('button', { name: 'Pause explanation audio' })).toBeVisible();
+    expect(getExplanationAudio).toHaveBeenCalledWith(
+      CONSULTATION_ID,
+      expect.anything(),
+      { language: 'en-NG', part: 0 },
+      expect.anything(),
+    );
+  });
+
+  it('stops playback when the language changes during playback', async () => {
+    const audios: FakeAudio[] = [];
+    const { api } = audioReadyApi({
+      translateExplanation: async () => ({
+        explanation: yorubaExplanation,
+        statements: yorubaStatements,
+      }),
+    });
+    const user = userEvent.setup();
+    renderScreen(api, { audioFactory: trackingAudioFactory(audios) });
+    await expectState('explanation');
+
+    await user.click(screen.getByRole('button', { name: 'Play explanation audio' }));
+    expect(await screen.findByRole('button', { name: 'Pause explanation audio' })).toBeVisible();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Choose explanation language, current: English (Nigeria)' }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Choose explanation language' });
+    await user.click(within(dialog).getByRole('radio', { name: 'Yoruba' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Apply language' }));
+
+    await waitFor(() =>
+      expect(screen.getByText('Audio is not available in Yoruba.')).toBeVisible(),
+    );
+    expect(audios[0].pause).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Pause explanation audio' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Play explanation audio' })).toBeVisible();
+  });
+
+  it('shows the unavailable state without retry when the voice is missing', async () => {
+    const getExplanationAudio = vi.fn(async () => {
+      throw new ApiError({
+        kind: 'http',
+        status: 422,
+        code: 'audio_unavailable',
+        message: 'no voice',
+        retryable: false,
+      });
+    });
+    const { api } = audioReadyApi({ getExplanationAudio });
+    const user = userEvent.setup();
+    renderScreen(api);
+    await expectState('explanation');
+
+    await user.click(screen.getByRole('button', { name: 'Play explanation audio' }));
+    expect(
+      await screen.findByText('Audio is not available in English (Nigeria).'),
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Play explanation audio' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Retry audio' })).toBeNull();
+  });
+});

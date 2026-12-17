@@ -345,7 +345,8 @@ test.describe('Consultation Chat language switching (FEAT-007)', () => {
 
     await expect(page.getByText('Audio is not available in Yoruba.')).toBeVisible();
     await expect(page.getByText('You can listen in English instead.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Listen in Yoruba' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Listen in Yoruba' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Play explanation audio' })).toBeEnabled();
     await expect(
       page.getByRole('button', { name: 'Choose explanation language, current: Yoruba' }),
     ).toBeVisible();
