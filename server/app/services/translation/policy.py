@@ -18,7 +18,10 @@ from pydantic import ValidationError
 from app.services.translation.schema import DraftTranslatedCitation, TranslationOutput
 
 _NUMBER_PATTERN = re.compile(r"\d+(?:\.\d+)?")
-_UNIT_PATTERN = re.compile(r"\b(?:mg|mcg|ml)\b", re.IGNORECASE)
+# A unit flanked by a letter is inside an unrelated word (html, mgmt), not a dose.
+# A digit directly before the unit is an attached dose (500mg); whitespace or
+# punctuation before it is a spaced dose (500 mg) (FEAT-007, NFR-020, NFR-028).
+_UNIT_PATTERN = re.compile(r"(?<![^\W\d_])(?:mcg|mg|ml)(?![^\W\d_])", re.IGNORECASE)
 
 
 class TranslationOutputError(ValueError):
