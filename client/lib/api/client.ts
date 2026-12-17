@@ -23,7 +23,14 @@ import type {
   GetPreferencesResponse,
   GetRecordingStatusResponse,
   GetTranscriptResponse,
+  CheckPrescriptionPhotoInput,
+  CheckPrescriptionPhotoResponse,
+  ConfirmMedicineCheckInput,
+  CreateManualMedicineCheckInput,
   GetVisitSummaryResponse,
+  ListMedicineChecksResponse,
+  MedicineCheck,
+  MedicineCheckFieldsInput,
   Message,
   MessageCitation,
   MessageClassification,
@@ -51,8 +58,9 @@ import type {
  * Typed HTTP client for the frozen MedClarity contracts used by the consent, recording,
  * transcript, visit summary, and grounded explanation flows.
  *
- * Anchors: C-004, C-006, C-008-C-018, C-020-C-021, C-022, C-023, C-028, FEAT-001, FEAT-002,
- * FEAT-003, FEAT-004, FEAT-005, FEAT-006, FEAT-008, FEAT-009, NFR-015, NFR-020, NFR-021, NFR-035.
+ * Anchors: C-004, C-006, C-008-C-018, C-020-C-021, C-022-C-023, C-024-C-027, C-028,
+ * FEAT-001, FEAT-002, FEAT-003, FEAT-004, FEAT-005, FEAT-006, FEAT-008, FEAT-009, FEAT-010,
+ * NFR-015, NFR-020, NFR-021, NFR-035.
  */
 
 export const DEFAULT_API_BASE_URL = 'http://localhost:8000';
@@ -127,6 +135,18 @@ const MAX_TRANSCRIPT_SECONDS = 600;
 const MAX_TRANSCRIPT_TEXT_LENGTH = 4000;
 const MAX_RECORDING_DURATION_SECONDS = 600;
 const MAX_RECORDING_SIZE_BYTES = 26214400;
+const MEDICINE_CHECK_STATUSES = [
+  'pending',
+  'confirmed',
+  'mismatch',
+  'unverified',
+] as const;
+const ACCEPTED_PHOTO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+const MAX_PHOTO_SIZE_BYTES = 10485760;
+const MAX_MEDICINE_NAME_LENGTH = 200;
+const MAX_MEDICINE_STRENGTH_LENGTH = 100;
+const MAX_MEDICINE_PRINTED_DOSE_LENGTH = 200;
+const MAX_PHOTO_OBJECT_KEY_LENGTH = 256;
 
 export type ApiErrorKind = 'http' | 'network' | 'invalid-response';
 
@@ -233,6 +253,37 @@ export interface MedClarityApiClientOptions {
   createCorrelationId?: () => string;
 }
 
+export interface GetMedicineChecksOptions extends RequestOptions {
+  auth: ConsultationAuth;
+}
+
+/** Medicine-check routes from C-024, C-025, C-026, and C-027 (FEAT-010). */
+export interface MedicineChecksApi {
+  listMedicineChecks(
+    consultationId: string,
+    options: GetMedicineChecksOptions,
+  ): Promise<ListMedicineChecksResponse>;
+  checkPrescriptionPhoto(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: CheckPrescriptionPhotoInput,
+    options?: RequestOptions,
+  ): Promise<CheckPrescriptionPhotoResponse>;
+  createManualMedicineCheck(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: CreateManualMedicineCheckInput,
+    options?: RequestOptions,
+  ): Promise<MedicineCheck>;
+  confirmMedicineCheck(
+    consultationId: string,
+    auth: ConsultationAuth,
+    medicineCheckId: string,
+    input: ConfirmMedicineCheckInput,
+    options?: RequestOptions,
+  ): Promise<MedicineCheck>;
+}
+
 export interface ConversationApi {
   getConversation(
     consultationId: string,
@@ -317,6 +368,29 @@ export interface MedClarityApi {
     input: AskFollowUpInput,
     options?: RequestOptions,
   ): Promise<AskFollowUpResponse>;
+  listMedicineChecks(
+    consultationId: string,
+    options: GetMedicineChecksOptions,
+  ): Promise<ListMedicineChecksResponse>;
+  checkPrescriptionPhoto(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: CheckPrescriptionPhotoInput,
+    options?: RequestOptions,
+  ): Promise<CheckPrescriptionPhotoResponse>;
+  createManualMedicineCheck(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: CreateManualMedicineCheckInput,
+    options?: RequestOptions,
+  ): Promise<MedicineCheck>;
+  confirmMedicineCheck(
+    consultationId: string,
+    auth: ConsultationAuth,
+    medicineCheckId: string,
+    input: ConfirmMedicineCheckInput,
+    options?: RequestOptions,
+  ): Promise<MedicineCheck>;
 }
 
 /** Visit summary routes from C-017 and C-028 (FEAT-004). */
@@ -987,6 +1061,140 @@ function parseAskFollowUpResponse(value: unknown): AskFollowUpResponse {
   };
 }
 
+function isMedicineCheckStatus(value: unknown): value is MedicineCheck['status'] {
+  return (
+    typeof value === 'string' &&
+    (MEDICINE_CHECK_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+function isMedicineCheck(value: unknown): value is MedicineCheck {
+  if (!isRecord(value)) return false;
+  if (typeof value.id !== 'string' || value.id.length === 0) return false;
+  if (typeof value.consultationId !== 'string' || value.consultationId.length === 0) {
+    return false;
+  }
+  if (typeof value.belongsToConsultation !== 'boolean') return false;
+  if (
+    value.photoObjectKey !== null &&
+    (typeof value.photoObjectKey !== 'string' ||
+      value.photoObjectKey.length > MAX_PHOTO_OBJECT_KEY_LENGTH)
+  ) {
+    return false;
+  }
+  if (
+    typeof value.medicineName !== 'string' ||
+    value.medicineName.length === 0 ||
+    value.medicineName.length > MAX_MEDICINE_NAME_LENGTH
+  ) {
+    return false;
+  }
+  if (
+    typeof value.strength !== 'string' ||
+    value.strength.length === 0 ||
+    value.strength.length > MAX_MEDICINE_STRENGTH_LENGTH
+  ) {
+    return false;
+  }
+  if (
+    typeof value.printedDose !== 'string' ||
+    value.printedDose.length === 0 ||
+    value.printedDose.length > MAX_MEDICINE_PRINTED_DOSE_LENGTH
+  ) {
+    return false;
+  }
+  if (
+    value.confidence !== null &&
+    (typeof value.confidence !== 'number' ||
+      !Number.isFinite(value.confidence) ||
+      value.confidence < 0 ||
+      value.confidence > 1)
+  ) {
+    return false;
+  }
+  if (!isMedicineCheckStatus(value.status)) return false;
+  if (
+    value.medicineReferenceId !== null &&
+    (typeof value.medicineReferenceId !== 'string' ||
+      value.medicineReferenceId.length === 0)
+  ) {
+    return false;
+  }
+  if (typeof value.uploadedAt !== 'string' || !isValidDateTime(value.uploadedAt)) {
+    return false;
+  }
+  if (value.expiresAt !== null && !isValidDateTime(value.expiresAt)) return false;
+  if (value.confirmedAt !== null && !isValidDateTime(value.confirmedAt)) return false;
+  return true;
+}
+
+function parseMedicineCheck(value: unknown): MedicineCheck {
+  if (!isMedicineCheck(value)) {
+    throw invalidResponse('The medicine check response did not match the contract.');
+  }
+  return value;
+}
+
+function parseMedicineCheckList(
+  value: unknown,
+  minimumItems: number,
+): MedicineCheck[] {
+  if (!isRecord(value) || !Array.isArray(value.checks) || value.checks.length < minimumItems) {
+    throw invalidResponse('The medicine check response did not match the contract.');
+  }
+  if (!value.checks.every(isMedicineCheck)) {
+    throw invalidResponse('The medicine check response did not match the contract.');
+  }
+  const checks = [...value.checks].sort(
+    (left, right) => Date.parse(left.uploadedAt) - Date.parse(right.uploadedAt),
+  );
+  return checks;
+}
+
+function parseListMedicineChecksResponse(value: unknown): ListMedicineChecksResponse {
+  return { checks: parseMedicineCheckList(value, 0) };
+}
+
+function parseCheckPrescriptionPhotoResponse(
+  value: unknown,
+): CheckPrescriptionPhotoResponse {
+  // C-025 returns one check per medicine read; an empty list would guess at fields.
+  return { checks: parseMedicineCheckList(value, 1) };
+}
+
+/**
+ * Guards the chosen medicine fields before C-026/C-027 are sent (FEAT-010): confirmation is
+ * blocked unless the user confirmed the medicine belongs to this consultation, and empty or
+ * over-long fields never reach the server.
+ */
+function assertMedicineCheckFields(input: MedicineCheckFieldsInput): {
+  medicineName: string;
+  strength: string;
+  printedDose: string;
+} {
+  const medicineName = input.medicineName.trim();
+  const strength = input.strength.trim();
+  const printedDose = input.printedDose.trim();
+  if (
+    input.belongsToConsultation !== true ||
+    medicineName.length === 0 ||
+    medicineName.length > MAX_MEDICINE_NAME_LENGTH ||
+    strength.length === 0 ||
+    strength.length > MAX_MEDICINE_STRENGTH_LENGTH ||
+    printedDose.length === 0 ||
+    printedDose.length > MAX_MEDICINE_PRINTED_DOSE_LENGTH
+  ) {
+    throw new ApiError({
+      kind: 'http',
+      status: 422,
+      code: 'invalid_medicine_check',
+      message: 'The medicine details were missing or invalid.',
+      retryable: false,
+    });
+  }
+  return { medicineName, strength, printedDose };
+}
+
 /**
  * Parses the required C-021 part headers (FEAT-008). A missing or out-of-range part is a
  * contract violation, so the caller surfaces it as an invalid response rather than
@@ -1078,6 +1286,17 @@ function normalizeMimeType(value: string | null): string | null {
   return value.split(';')[0]?.trim().toLowerCase() ?? null;
 }
 
+function defaultPhotoFilename(mimeType: string): string {
+  switch (mimeType) {
+    case 'image/png':
+      return 'prescription.png';
+    case 'image/webp':
+      return 'prescription.webp';
+    default:
+      return 'prescription.jpg';
+  }
+}
+
 function defaultRecordingFilename(mimeType: AcceptedAudioMimeType): string {
   switch (mimeType) {
     case 'audio/webm':
@@ -1159,6 +1378,7 @@ export class MedClarityApiClient
     SummaryApi,
     ExplanationApi,
     ConversationApi,
+    MedicineChecksApi,
     PreferencesApi
 {
   private readonly baseUrl: string;
@@ -1547,6 +1767,128 @@ export class MedClarityApiClient
       parsed.patientMessage.text !== input.text
     ) {
       throw invalidResponse('The follow-up response did not match the contract.');
+    }
+    return parsed;
+  }
+
+  async listMedicineChecks(
+    consultationId: string,
+    options: GetMedicineChecksOptions,
+  ): Promise<ListMedicineChecksResponse> {
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/medicine-checks`,
+      {
+        method: 'GET',
+        headers: this.consultationHeaders(options.auth),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    const parsed = parseListMedicineChecksResponse(result.body);
+    if (!parsed.checks.every((check) => check.consultationId === consultationId)) {
+      throw invalidResponse('The medicine check response did not match the contract.');
+    }
+    return parsed;
+  }
+
+  async checkPrescriptionPhoto(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: CheckPrescriptionPhotoInput,
+    options: RequestOptions = {},
+  ): Promise<CheckPrescriptionPhotoResponse> {
+    if (
+      !(ACCEPTED_PHOTO_MIME_TYPES as readonly string[]).includes(input.photo.type) ||
+      input.photo.size === 0 ||
+      input.photo.size > MAX_PHOTO_SIZE_BYTES
+    ) {
+      throw new ApiError({
+        kind: 'http',
+        status: 422,
+        code: 'invalid_photo',
+        message: 'The photo was missing or invalid.',
+        retryable: false,
+      });
+    }
+    const form = new FormData();
+    form.append('photo', input.photo, input.filename ?? defaultPhotoFilename(input.photo.type));
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/medicine-checks/photo`,
+      {
+        method: 'POST',
+        headers: this.consultationHeaders(auth),
+        body: form,
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    const parsed = parseCheckPrescriptionPhotoResponse(result.body);
+    if (!parsed.checks.every((check) => check.consultationId === consultationId)) {
+      throw invalidResponse('The medicine check response did not match the contract.');
+    }
+    return parsed;
+  }
+
+  async createManualMedicineCheck(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: CreateManualMedicineCheckInput,
+    options: RequestOptions = {},
+  ): Promise<MedicineCheck> {
+    const fields = assertMedicineCheckFields(input);
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/medicine-checks/manual`,
+      {
+        method: 'POST',
+        headers: {
+          ...this.consultationHeaders(auth),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ...fields, belongsToConsultation: true }),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    const parsed = parseMedicineCheck(result.body);
+    if (parsed.consultationId !== consultationId) {
+      throw invalidResponse('The medicine check response did not match the contract.');
+    }
+    return parsed;
+  }
+
+  async confirmMedicineCheck(
+    consultationId: string,
+    auth: ConsultationAuth,
+    medicineCheckId: string,
+    input: ConfirmMedicineCheckInput,
+    options: RequestOptions = {},
+  ): Promise<MedicineCheck> {
+    const fields = assertMedicineCheckFields(input);
+    if (medicineCheckId.length === 0) {
+      throw new ApiError({
+        kind: 'http',
+        status: 422,
+        code: 'invalid_medicine_check',
+        message: 'The medicine check was missing.',
+        retryable: false,
+      });
+    }
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/medicine-checks/${encodeURIComponent(medicineCheckId)}/confirm`,
+      {
+        method: 'POST',
+        headers: {
+          ...this.consultationHeaders(auth),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ...fields, belongsToConsultation: true }),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    const parsed = parseMedicineCheck(result.body);
+    if (parsed.id !== medicineCheckId || parsed.consultationId !== consultationId) {
+      throw invalidResponse('The medicine check response did not match the contract.');
     }
     return parsed;
   }

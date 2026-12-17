@@ -133,6 +133,15 @@ export function PhoneIcon({ className }: ChatIconProps) {
   );
 }
 
+export function CameraIcon({ className }: ChatIconProps) {
+  return (
+    <svg {...baseProps(className)}>
+      <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-4-3z" />
+      <circle cx="12" cy="13" r="3" />
+    </svg>
+  );
+}
+
 export function ChevronDownIcon({ className }: ChatIconProps) {
   return (
     <svg {...baseProps(className)}>

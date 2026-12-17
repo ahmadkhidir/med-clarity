@@ -3,8 +3,8 @@
  *
  * Entity shapes mirror `.contracts/schemas/*.json` and are never extended locally; every
  * transport-only envelope is kept explicit next to the contract it comes from.
- * Anchors: C-004, C-008-C-017, C-028, FEAT-001, FEAT-002, FEAT-003, FEAT-004, NFR-015,
- * NFR-020, NFR-021.
+ * Anchors: C-004, C-008-C-017, C-024-C-028, FEAT-001, FEAT-002, FEAT-003, FEAT-004,
+ * FEAT-010, NFR-015, NFR-020, NFR-021.
  */
 
 export type ConsultationStatus =
@@ -395,4 +395,60 @@ export interface SavePreferencesInput {
   autoplay: boolean;
   reduceMotion: boolean;
 }
+
+/** MedicineCheck.status values from .contracts/schemas/MedicineCheck.json (C-024-C-027, FEAT-010). */
+export type MedicineCheckStatus = 'pending' | 'confirmed' | 'mismatch' | 'unverified';
+
+/**
+ * MedicineCheck entity (C-024-C-027). Sensitive health data: medicine fields read from a
+ * prescription photo or typed in by hand, plus whether the user confirmed the medicine
+ * belongs to this consultation. `photoObjectKey` is never exposed by the server (C-024)
+ * and is always null on the client; the client never renders it.
+ */
+export interface MedicineCheck {
+  id: string;
+  consultationId: string;
+  belongsToConsultation: boolean;
+  photoObjectKey: string | null;
+  medicineName: string;
+  strength: string;
+  printedDose: string;
+  confidence: number | null;
+  status: MedicineCheckStatus;
+  medicineReferenceId: string | null;
+  uploadedAt: string;
+  expiresAt: string | null;
+  confirmedAt: string | null;
+}
+
+/** C-024 response envelope; checks are ordered by uploadedAt ascending. */
+export interface ListMedicineChecksResponse {
+  checks: MedicineCheck[];
+}
+
+/** C-025 request input; the photo is sent as the multipart `photo` part (JPEG, PNG, or WebP, max 10 MB). */
+export interface CheckPrescriptionPhotoInput {
+  photo: Blob;
+  filename?: string;
+}
+
+/** C-025 response envelope; one medicine check per medicine read from the photo. */
+export interface CheckPrescriptionPhotoResponse {
+  checks: MedicineCheck[];
+}
+
+/** Chosen medicine fields shared by C-026 manual entry and C-027 confirmation (FEAT-010). */
+export interface MedicineCheckFieldsInput {
+  medicineName: string;
+  strength: string;
+  printedDose: string;
+  /** Must be true: the user confirms the medicine belongs to this consultation. */
+  belongsToConsultation: boolean;
+}
+
+/** C-026 request body; stored with belongsToConsultation true, no photo key, and no confidence. */
+export type CreateManualMedicineCheckInput = MedicineCheckFieldsInput;
+
+/** C-027 request body; on a mismatch the chosen (visit or photo) name, strength, and printed dose. */
+export type ConfirmMedicineCheckInput = MedicineCheckFieldsInput;
 
