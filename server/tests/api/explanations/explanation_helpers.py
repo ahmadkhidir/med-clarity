@@ -305,8 +305,25 @@ def seed_explanation(
                             else str(citation_spec["referenceField"])
                         ),
                         quote=str(citation_spec["quote"]),
-                        quote_translation=None,
-                        quote_language="en-NG" if is_transcript else None,
+                        quote_translation=(
+                            str(citation_spec["quoteTranslation"])
+                            if citation_spec.get("quoteTranslation") is not None
+                            else None
+                        ),
+                        quote_language=(
+                            str(
+                                citation_spec.get(
+                                    "quoteLanguage",
+                                    "en-NG" if is_transcript else None,
+                                )
+                            )
+                            if citation_spec.get(
+                                "quoteLanguage",
+                                "en-NG" if is_transcript else None,
+                            )
+                            is not None
+                            else None
+                        ),
                         created_at=NOW,
                         quote_start_seconds=(
                             float(citation_spec.get("quoteStartSeconds", 0.0))

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 import pytest
-from explanation_helpers import NOW, FakeObjectStore
+from explanation_helpers import NOW, FakeObjectStore, ScriptedLanguageModel
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -54,6 +54,11 @@ def clock() -> FixedClock:
 
 
 @pytest.fixture()
+def language_model() -> ScriptedLanguageModel:
+    return ScriptedLanguageModel()
+
+
+@pytest.fixture()
 def object_store() -> FakeObjectStore:
     return FakeObjectStore()
 
@@ -75,9 +80,11 @@ def application(
     session_factory: sessionmaker[Session],
     object_store: FakeObjectStore,
     clock: FixedClock,
+    language_model: ScriptedLanguageModel,
 ) -> Iterator[FastAPI]:
     app = create_app(settings)
     app.state.clock = clock
+    app.state.language_model = language_model
     app.state.object_store = object_store
 
     def override_db_session() -> Iterator[Session]:
