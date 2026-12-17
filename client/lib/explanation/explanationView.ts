@@ -1,5 +1,6 @@
 import type {
   ExplanationCitation,
+  ExplanationLanguage,
   ExplanationStatementWithCitations,
   SummarySection,
   TranscriptSegment,
@@ -8,6 +9,7 @@ import {
   SUMMARY_SECTIONS,
   type SummarySectionMeta,
 } from '@/lib/summary/summaryCopy';
+import { EXPLANATION_SECTION_LABELS } from './translationCopy';
 
 /**
  * Pure presentation helpers for the ready explanation (FEAT-005, C-018, screen
@@ -28,12 +30,17 @@ export interface ResolvedExplanationCitation {
   timestampSeconds: number | null;
 }
 
-/** Groups statements into the fixed section order with position ordering. */
+/**
+ * Groups statements into the fixed section order with position ordering. Section headings
+ * follow the explanation language (FEAT-007); empty-section copy stays the shared fixed
+ * copy from FEAT-005.
+ */
 export function groupExplanationSections(
   statements: readonly ExplanationStatementWithCitations[],
+  language: ExplanationLanguage = 'en-NG',
 ): ExplanationSectionView[] {
   return SUMMARY_SECTIONS.map((meta) => ({
-    meta,
+    meta: { ...meta, label: EXPLANATION_SECTION_LABELS[language][meta.id] },
     statements: statements
       .filter((statement) => statement.section === meta.id)
       .slice()

@@ -33,6 +33,8 @@ import type {
   SummarySource,
   TranscriptSegment,
   TranscriptSpeaker,
+  TranslateExplanationInput,
+  TranslateExplanationResponse,
   UploadRecordingInput,
   UploadRecordingResponse,
   VisitSummary,
@@ -286,6 +288,12 @@ export interface MedClarityApi {
     auth: ConsultationAuth,
     options?: RequestOptions,
   ): Promise<Consultation>;
+  translateExplanation(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: TranslateExplanationInput,
+    options?: RequestOptions,
+  ): Promise<TranslateExplanationResponse>;
   getConversation(
     consultationId: string,
     options: GetConversationOptions,
@@ -311,7 +319,7 @@ export interface SummaryApi {
   ): Promise<Consultation>;
 }
 
-/** Grounded explanation routes from C-018 and C-020 (FEAT-005). */
+/** Grounded explanation routes from C-018, C-019, and C-020 (FEAT-005, FEAT-007). */
 export interface ExplanationApi {
   getExplanation(
     consultationId: string,
@@ -322,6 +330,12 @@ export interface ExplanationApi {
     auth: ConsultationAuth,
     options?: RequestOptions,
   ): Promise<Consultation>;
+  translateExplanation(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: TranslateExplanationInput,
+    options?: RequestOptions,
+  ): Promise<TranslateExplanationResponse>;
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
@@ -1231,6 +1245,43 @@ export class MedClarityApiClient
     if (!result.ok) throw toHttpError(result.status, result.body);
     const parsed = parseGetExplanationResponse(result.body);
     if (parsed.explanation.language !== language) {
+      throw invalidResponse('The explanation response did not match the contract.');
+    }
+    return parsed;
+  }
+
+  async translateExplanation(
+    consultationId: string,
+    auth: ConsultationAuth,
+    input: TranslateExplanationInput,
+    options: RequestOptions = {},
+  ): Promise<TranslateExplanationResponse> {
+    // C-019 rejects the initial en-NG version as a target; the client disables that
+    // choice and must never send it (FEAT-007).
+    if (input.language === 'en-NG') {
+      throw new ApiError({
+        kind: 'http',
+        status: 422,
+        code: 'unsupported_language',
+        message: 'The en-NG explanation is the initial version, not a translation target.',
+        retryable: false,
+      });
+    }
+    const result = await this.send(
+      `/consultations/${encodeURIComponent(consultationId)}/explanation/translations`,
+      {
+        method: 'POST',
+        headers: {
+          ...this.consultationHeaders(auth),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ language: input.language }),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    const parsed = parseGetExplanationResponse(result.body);
+    if (parsed.explanation.language !== input.language) {
       throw invalidResponse('The explanation response did not match the contract.');
     }
     return parsed;

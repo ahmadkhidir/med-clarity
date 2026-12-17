@@ -2,7 +2,11 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { RECORDING_AUDIO_EXPIRED_MESSAGE } from '@/lib/api/client';
-import type { ExplanationCitation, TranscriptSegment } from '@/lib/api/types';
+import type {
+  ExplanationCitation,
+  ExplanationLanguage,
+  TranscriptSegment,
+} from '@/lib/api/types';
 import {
   EXPLANATION_EVIDENCE_CLOSE_LABEL,
   EXPLANATION_EVIDENCE_ENDED,
@@ -19,6 +23,8 @@ import {
   EXPLANATION_TRANSCRIPT_EVIDENCE_TITLE,
 } from '@/lib/explanation/explanationCopy';
 import { isReferenceCitation } from '@/lib/explanation/explanationView';
+import { EXPLANATION_TRANSLATION_LABELS } from '@/lib/explanation/translationCopy';
+import { htmlLang } from '@/lib/follow_up/followUpView';
 import { formatTranscriptTimestamp, speakerLabel } from '@/lib/transcript/transcriptFormat';
 import { CHAT_AUDIO_ERROR, CHAT_RETRY_LABEL } from '@/lib/transcript/transcriptCopy';
 import type { TranscriptAudioController, TranscriptAudioStatus } from './useTranscriptAudio';
@@ -49,6 +55,8 @@ export interface ExplanationEvidencePanelProps {
   selection: ExplanationCitationSelection;
   audio: TranscriptAudioController;
   onClose: () => void;
+  /** Language of the displayed explanation; labels the quote translation (FEAT-007). */
+  language?: ExplanationLanguage;
 }
 
 const PRIMARY_BUTTON_CLASS =
@@ -80,6 +88,7 @@ export function ExplanationEvidencePanel({
   selection,
   audio,
   onClose,
+  language = 'en-NG',
 }: ExplanationEvidencePanelProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
@@ -213,9 +222,25 @@ export function ExplanationEvidencePanel({
               </p>
             )
           )}
-          <blockquote className="font-body text-body-md text-text-primary text-pretty">
+          <blockquote
+            lang={citation.quoteLanguage ?? undefined}
+            className="font-body text-body-md text-text-primary text-pretty"
+          >
             {citation.quote}
           </blockquote>
+          {citation.quoteTranslation && (
+            <div className="flex flex-col gap-space-1 border-t-1 border-primary-300 pt-space-3">
+              <p className="font-body text-caption text-primary-700">
+                {EXPLANATION_TRANSLATION_LABELS[language]}
+              </p>
+              <p
+                lang={htmlLang(language)}
+                className="font-body text-body-md text-text-primary text-pretty"
+              >
+                {citation.quoteTranslation}
+              </p>
+            </div>
+          )}
         </div>
 
         {canRenderAudio && expired && (

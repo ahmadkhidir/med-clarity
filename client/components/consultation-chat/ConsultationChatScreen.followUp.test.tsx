@@ -320,6 +320,9 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
         contentRange: null,
       })),
   );
+  const translateExplanation = vi.fn(async () => {
+    throw new Error('translateExplanation was not stubbed');
+  });
   const api = {
     getConsultation,
     getRecordingStatus,
@@ -330,6 +333,7 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
     retrySummary,
     getExplanation,
     retryExplanation,
+    translateExplanation,
     getConversation,
     askFollowUp,
     getRecordingAudio,
@@ -339,6 +343,7 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
     getConsultation,
     getConversation,
     askFollowUp,
+    translateExplanation,
     getRecordingAudio,
   };
 }

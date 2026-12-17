@@ -22,6 +22,8 @@ import type {
   ClientRecording,
   Consultation,
   ConsultationAuth,
+  ExplanationLanguage,
+  GetExplanationResponse,
   RecordingRejectionReason,
   TranscriptSegment,
 } from '@/lib/api/types';
@@ -95,6 +97,22 @@ import {
   initialExplanationState,
 } from '@/lib/explanation/explanationState';
 import {
+  AUDIO_UNAVAILABLE_ENGLISH_OFFER,
+  TRANSLATION_DISMISS_LABEL,
+  TRANSLATION_FAILED_TITLE,
+  TRANSLATION_RETRY_LABEL,
+  audioUnavailableMessage,
+  listenButtonLabel,
+  translationFailedMessage,
+  translatingStatus,
+} from '@/lib/explanation/translationCopy';
+import {
+  canApplyExplanationLanguage,
+  hasExplanationAudioVoice,
+  initialTranslationState,
+  translationReducer,
+} from '@/lib/explanation/translationState';
+import {
   FOLLOW_UP_LOAD_ERROR,
   FOLLOW_UP_OFFLINE_ERROR,
   FOLLOW_UP_VALIDATION_ERROR,
@@ -121,6 +139,7 @@ import { ChatLoadingSkeleton } from './ChatLoadingSkeleton';
 import {
   AlertCircleIcon,
   AlertTriangleIcon,
+  PlayIcon,
   RetryIcon,
   TrashIcon,
   WifiOffIcon,
@@ -129,6 +148,7 @@ import { DeleteConsultationDialog } from './DeleteConsultationDialog';
 import { ExplanationEvidencePanel, type ExplanationCitationSelection } from './ExplanationEvidencePanel';
 import { ExplanationFailedNotice, ExplanationPendingNotice } from './ExplanationStatusNotice';
 import { ExplanationView } from './ExplanationView';
+import { LanguagePicker, LanguagePickerTrigger } from './LanguagePicker';
 import { FollowUpComposer } from './FollowUpComposer';
 import { FollowUpSection } from './FollowUpSection';
 import { MessageEvidencePanel, type MessageCitationSelection } from './MessageEvidencePanel';
@@ -145,11 +165,11 @@ import {
 import { useTranscriptAudio } from './useTranscriptAudio';
 
 /**
- * Consultation Chat screen composition for FEAT-003, FEAT-004, and FEAT-005 (screen
+ * Consultation Chat screen composition for FEAT-003-FEAT-007 (screen
  * 04-consultation-chat).
  *
  * Boots from the stored consultation flow (C-004 signed link) and reads C-006, C-013, C-015,
- * C-017, C-018, and C-020. While transcription, summary extraction, or explanation generation
+ * C-017, C-018, and C-020. Language switching loads other versions through C-019 (FEAT-007). While transcription, summary extraction, or explanation generation
  * is processing it polls and stops cleanly on unmount or offline; a provider failure offers
  * C-016, C-028, or C-020 retry. A ready explanation replaces the visit summary in the
  * Explanation tab while the Transcript tab stays available; no summary, explanation, or
@@ -167,6 +187,7 @@ export type ConsultationChatApi = Pick<
   | 'retryTranscription'
   | 'getExplanation'
   | 'retryExplanation'
+  | 'translateExplanation'
 > &
   Pick<RecordingApi, 'getRecordingStatus' | 'getRecordingAudio'> &
   SummaryApi &
@@ -190,6 +211,8 @@ const SECONDARY_BUTTON_CLASS =
   'inline-flex min-h-control w-full items-center justify-center gap-space-2 rounded-md border-1 border-neutral-500 bg-surface p-space-4 font-body text-label text-text-primary transition-colors hover:bg-primary-100 disabled:cursor-not-allowed disabled:border-neutral-300 disabled:bg-surface-secondary disabled:text-text-secondary';
 const SECONDARY_LINK_CLASS =
   'inline-flex min-h-control w-full items-center justify-center gap-space-2 rounded-md border-1 border-neutral-500 bg-surface p-space-4 font-body text-label text-text-primary transition-colors hover:bg-primary-100';
+const DISABLED_AUDIO_BUTTON_CLASS =
+  'inline-flex min-h-touch-target items-center justify-center gap-space-2 rounded-md border-1 border-neutral-300 bg-surface-secondary px-space-4 py-space-2 font-body text-label text-text-secondary disabled:cursor-not-allowed';
 
 function ChatHeader({
   consultation,
@@ -261,6 +284,11 @@ export function ConsultationChatScreen({
     followUpReducer,
     initialFollowUpState,
   );
+  const [translation, dispatchTranslation] = useReducer(
+    translationReducer,
+    initialTranslationState,
+  );
+  const [languagePickerOpen, setLanguagePickerOpen] = useState(false);
   const [auth, setAuth] = useState<ConsultationAuth | null>(null);
   const [evidence, setEvidence] = useState<SummarySourceSelection | null>(null);
   const [citationSelection, setCitationSelection] =
@@ -285,12 +313,20 @@ export function ConsultationChatScreen({
   const followUpAbortRef = useRef<AbortController | null>(null);
   const followUpAskAbortRef = useRef<AbortController | null>(null);
   const followUpRequestKeyRef = useRef<string | null>(null);
+  const translationAbortRef = useRef<AbortController | null>(null);
+  // Explanation versions loaded this session, keyed by language (FEAT-007). In-memory only:
+  // no explanation content is written to browser storage.
+  const explanationVersionsRef = useRef(
+    new Map<ExplanationLanguage, GetExplanationResponse>(),
+  );
   const stateRef = useRef(state);
   stateRef.current = state;
   const explanationRef = useRef(explanation);
   explanationRef.current = explanation;
   const followUpRef = useRef(followUp);
   followUpRef.current = followUp;
+  const translationRef = useRef(translation);
+  translationRef.current = translation;
   const explanationTabRef = useRef<HTMLButtonElement>(null);
   const transcriptTabRef = useRef<HTMLButtonElement>(null);
   const explanationReadyForFollowUp =
@@ -898,6 +934,39 @@ export function ConsultationChatScreen({
     setCitationSelection(null);
   }, [explanation.phase, explanation.retrying, explanation.statements.length, state.phase]);
 
+  // Remember every ready explanation version loaded this session so switching back to an
+  // already shown language needs no new request (FEAT-007).
+  useEffect(() => {
+    if (
+      state.phase === 'visit_summary' &&
+      explanation.phase === 'ready' &&
+      explanation.explanation
+    ) {
+      explanationVersionsRef.current.set(explanation.explanation.language, {
+        explanation: explanation.explanation,
+        statements: explanation.statements,
+      });
+    }
+  }, [explanation.explanation, explanation.phase, explanation.statements, state.phase]);
+
+  // Leaving the ready-summary context aborts an in-flight translation and clears its
+  // session cache and picker (FEAT-007).
+  useEffect(() => {
+    if (state.phase === 'visit_summary') return;
+    translationAbortRef.current?.abort();
+    explanationVersionsRef.current.clear();
+    setLanguagePickerOpen(false);
+    if (translationRef.current.status !== 'idle') {
+      dispatchTranslation({ type: 'reset' });
+    }
+  }, [state.phase, translation.status]);
+
+  useEffect(() => {
+    return () => {
+      translationAbortRef.current?.abort();
+    };
+  }, []);
+
   // Fetch C-018 as soon as a ready summary with at least one item is shown (FEAT-005).
   useEffect(() => {
     if (!auth || state.phase !== 'visit_summary' || state.summaryItems.length === 0) return;
@@ -1135,6 +1204,82 @@ export function ConsultationChatScreen({
       });
     }
   }, [api, auth, consultationId, loadConsultation]);
+
+  // Switch the displayed explanation to another language (FEAT-007, C-018, C-019). The
+  // current version stays visible while the requested one loads; a failure keeps it and
+  // offers a retry. Already loaded versions are shown from the session cache, en-NG loads
+  // through C-018, and other languages are created through C-019.
+  const handleApplyLanguage = useCallback(
+    async (targetLanguage: ExplanationLanguage): Promise<void> => {
+      const current = explanationRef.current;
+      if (!auth || current.phase !== 'ready' || !current.explanation) return;
+      if (!canApplyExplanationLanguage(current.explanation.language, targetLanguage)) {
+        setLanguagePickerOpen(false);
+        return;
+      }
+      setLanguagePickerOpen(false);
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        dispatchTranslation({ type: 'translation/failed', language: targetLanguage });
+        return;
+      }
+      const cached = explanationVersionsRef.current.get(targetLanguage);
+      if (cached) {
+        dispatchTranslation({ type: 'translation/succeeded' });
+        dispatchExplanation({
+          type: 'load/ready',
+          explanation: cached.explanation,
+          statements: cached.statements,
+        });
+        setCitationSelection(null);
+        return;
+      }
+      translationAbortRef.current?.abort();
+      const controller = new AbortController();
+      translationAbortRef.current = controller;
+      dispatchTranslation({ type: 'translation/start', language: targetLanguage });
+      try {
+        const response =
+          targetLanguage === 'en-NG'
+            ? await api.getExplanation(consultationId, {
+                auth,
+                language: 'en-NG',
+                signal: controller.signal,
+              })
+            : await api.translateExplanation(
+                consultationId,
+                auth,
+                { language: targetLanguage },
+                { signal: controller.signal },
+              );
+        if (!mountedRef.current || controller.signal.aborted) return;
+        dispatchTranslation({ type: 'translation/succeeded' });
+        dispatchExplanation({
+          type: 'load/ready',
+          explanation: response.explanation,
+          statements: response.statements,
+        });
+        setCitationSelection(null);
+      } catch (error) {
+        if (!mountedRef.current || controller.signal.aborted || isAbortError(error)) return;
+        if (error instanceof ApiError && error.status === 410) {
+          dispatchTranslation({ type: 'reset' });
+          setCitationSelection(null);
+          dispatch({ type: 'load/expired' });
+          return;
+        }
+        // 502 and network failures keep the current explanation (FEAT-007): the retry
+        // notice re-offers the same target language.
+        dispatchTranslation({ type: 'translation/failed', language: targetLanguage });
+      }
+    },
+    [api, auth, consultationId],
+  );
+
+  const handleRetryTranslation = useCallback((): void => {
+    const targetLanguage = translationRef.current.targetLanguage;
+    if (!targetLanguage || translationRef.current.status === 'translating') return;
+    void handleApplyLanguage(targetLanguage);
+  }, [handleApplyLanguage]);
 
   const handleRetryTranscription = useCallback(async (): Promise<void> => {
     if (!auth || stateRef.current.retryingTranscription) return;
@@ -1680,6 +1825,7 @@ export function ConsultationChatScreen({
       data-explanation-state={
         state.phase === 'visit_summary' ? explanation.phase : undefined
       }
+      data-translation-state={translation.status}
       data-retrying={
         state.retryingTranscription || state.retryingSummary || explanation.retrying
           ? 'true'
@@ -1691,7 +1837,8 @@ export function ConsultationChatScreen({
         state.retryingTranscription ||
         state.retryingSummary ||
         explanation.phase === 'loading' ||
-        explanation.retrying
+        explanation.retrying ||
+        translation.status === 'translating'
       }
         className={`mx-auto flex w-full max-w-tablet flex-1 flex-col gap-space-5 px-screen-margin py-space-5 ${
           showFollowUpComposer ? styles.mainWithComposer : ''
@@ -1831,11 +1978,99 @@ export function ConsultationChatScreen({
           >
             {explanationReady && (
               <>
+                {translation.status === 'translating' && translation.targetLanguage && (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className="rounded-md border-1 border-primary-300 bg-primary-100 p-space-3 font-body text-body-md text-primary-900"
+                  >
+                    {translatingStatus(translation.targetLanguage)}
+                  </p>
+                )}
+                {translation.status === 'failed' &&
+                  translation.targetLanguage &&
+                  explanation.explanation && (
+                    <section
+                      role="alert"
+                      aria-labelledby="translation-failed-title"
+                      className="flex flex-col gap-space-4 rounded-lg border-1 border-warning-500 bg-warning-100 p-space-4 text-warning-900 shadow-1"
+                    >
+                      <div className="flex items-start gap-space-3">
+                        <AlertTriangleIcon className="mt-space-1 size-icon shrink-0 text-warning-700" />
+                        <div className="flex flex-col gap-space-2">
+                          <h3
+                            id="translation-failed-title"
+                            className="font-display text-heading-md text-warning-900"
+                          >
+                            {TRANSLATION_FAILED_TITLE}
+                          </h3>
+                          <p className="font-body text-body-md">
+                            {translationFailedMessage(
+                              translation.targetLanguage,
+                              explanation.explanation.language,
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-col gap-space-3 phablet:flex-row">
+                        <button
+                          type="button"
+                          onClick={handleRetryTranslation}
+                          disabled={!isOnline}
+                          className={PRIMARY_BUTTON_CLASS}
+                        >
+                          <RetryIcon className="size-icon shrink-0" />
+                          <span>{TRANSLATION_RETRY_LABEL}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => dispatchTranslation({ type: 'translation/dismiss' })}
+                          className={SECONDARY_BUTTON_CLASS}
+                        >
+                          <span>{TRANSLATION_DISMISS_LABEL}</span>
+                        </button>
+                      </div>
+                    </section>
+                  )}
+                {explanation.explanation &&
+                  !hasExplanationAudioVoice(explanation.explanation.language) && (
+                    <section className="flex flex-col gap-space-3 rounded-lg border-1 border-warning-300 bg-warning-100 p-space-4 text-warning-900">
+                      <p
+                        id="explanation-audio-unavailable"
+                        className="font-body text-body-md"
+                      >
+                        <span className="font-medium">
+                          {audioUnavailableMessage(explanation.explanation.language)}
+                        </span>{' '}
+                        {AUDIO_UNAVAILABLE_ENGLISH_OFFER}
+                      </p>
+                      <div>
+                        <button
+                          type="button"
+                          disabled
+                          aria-describedby="explanation-audio-unavailable"
+                          className={DISABLED_AUDIO_BUTTON_CLASS}
+                        >
+                          <PlayIcon className="size-icon shrink-0" />
+                          <span>{listenButtonLabel(explanation.explanation.language)}</span>
+                        </button>
+                      </div>
+                    </section>
+                  )}
                 <ExplanationView
                   statements={explanation.statements}
                   segmentsById={segmentsById}
                   selectedCitationId={citationSelection?.citation.id ?? null}
                   onOpenCitation={handleOpenCitation}
+                  language={explanation.explanation?.language ?? 'en-NG'}
+                  headerAction={
+                    explanation.explanation ? (
+                      <LanguagePickerTrigger
+                        language={explanation.explanation.language}
+                        onOpen={() => setLanguagePickerOpen(true)}
+                      />
+                    ) : undefined
+                  }
                 />
                 <FollowUpSection
                   state={followUp}
@@ -1914,6 +2149,15 @@ export function ConsultationChatScreen({
           selection={citationSelection}
           audio={transcriptAudio}
           onClose={handleCloseCitation}
+          language={explanation.explanation?.language ?? 'en-NG'}
+        />
+      )}
+
+      {languagePickerOpen && explanationReady && explanation.explanation && (
+        <LanguagePicker
+          currentLanguage={explanation.explanation.language}
+          onApply={(language) => void handleApplyLanguage(language)}
+          onClose={() => setLanguagePickerOpen(false)}
         />
       )}
 
