@@ -389,11 +389,13 @@ function renderScreen(
     audioFactory?: (src: string) => HTMLAudioElement;
     revokeObjectUrl?: (url: string) => void;
     pollIntervalMs?: number;
+    restoreViaSession?: boolean;
   } = {},
 ) {
   return render(
     <ConsultationChatScreen
       consultationId={CONSULTATION_ID}
+      restoreViaSession={options.restoreViaSession ?? false}
       api={api}
       pollIntervalMs={options.pollIntervalMs ?? 5}
       audioFactory={options.audioFactory}
@@ -821,6 +823,33 @@ describe('Consultation Chat transcript, playback, and transcription states (FEAT
     await expectState('error');
     expect(screen.getByText(/couldn't find this consultation's link/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+  });
+
+  it('restores a History consultation through session authorization without a tab token (FEAT-011)', async () => {
+    // A stored flow for a different consultation must not block same-session restore.
+    saveConsultationFlow({ consultationId: 'consult-other', accessToken: 'other-token' });
+    const sessionApi = defaultApi();
+    renderScreen(sessionApi.api, { restoreViaSession: true });
+
+    await expectState('no_instructions');
+    const call = sessionApi.getConsultation.mock.calls[0];
+    expect(call?.[0]).toBe(CONSULTATION_ID);
+    expect(call?.[1].auth.accessToken).toBeUndefined();
+    expect(call?.[1].auth.sessionKey).toBeTruthy();
+  });
+
+  it('shows the load error, not the missing-link state, when session restore is unauthorized (FEAT-011)', async () => {
+    sessionStorage.clear();
+    const deniedApi = defaultApi({
+      getConsultation: async () => {
+        throw httpError(401, 'Unauthorized');
+      },
+    });
+    renderScreen(deniedApi.api, { restoreViaSession: true });
+
+    await expectState('error');
+    expect(screen.getByRole('heading', { name: "We couldn't open this consultation" })).toBeVisible();
+    expect(screen.queryByText(/couldn't find this consultation's link/)).toBeNull();
   });
 
   it('hides content while offline and reloads the transcript tab when the connection returns', async () => {

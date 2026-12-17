@@ -8,6 +8,7 @@ import type {
   ConsentRecord,
   Consultation,
   ConsultationAuth,
+  ConsultationListItem,
   ConsultationStatus,
   Explanation,
   ExplanationAudioPart,
@@ -28,6 +29,7 @@ import type {
   ConfirmMedicineCheckInput,
   CreateManualMedicineCheckInput,
   GetVisitSummaryResponse,
+  ListConsultationsResponse,
   ListMedicineChecksResponse,
   MedicineCheck,
   MedicineCheckFieldsInput,
@@ -58,7 +60,7 @@ import type {
  * Typed HTTP client for the frozen MedClarity contracts used by the consent, recording,
  * transcript, visit summary, and grounded explanation flows.
  *
- * Anchors: C-004, C-006, C-008-C-018, C-020-C-021, C-022-C-023, C-024-C-027, C-028,
+ * Anchors: C-004-C-007, C-008-C-018, C-020-C-021, C-022-C-023, C-024-C-027, C-028,
  * FEAT-001, FEAT-002, FEAT-003, FEAT-004, FEAT-005, FEAT-006, FEAT-008, FEAT-009, FEAT-010,
  * NFR-015, NFR-020, NFR-021, NFR-035.
  */
@@ -449,6 +451,23 @@ export interface PreferencesApi {
   ): Promise<Preference>;
 }
 
+/**
+ * History routes from C-005 and C-007 (FEAT-011). Listing is bound to the browser session
+ * key in `X-Session-Key`; deletion presents that same session key with no bearer token, so
+ * a consultation from another session is never listed or deletable from History.
+ */
+export interface HistoryApi {
+  listConsultations(
+    sessionKey: string,
+    options?: RequestOptions,
+  ): Promise<ListConsultationsResponse>;
+  deleteConsultation(
+    consultationId: string,
+    auth: ConsultationAuth,
+    options?: RequestOptions,
+  ): Promise<Consultation>;
+}
+
 function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, '');
 }
@@ -521,6 +540,32 @@ function parseConsultation(value: unknown): Consultation {
     throw invalidResponse('The consultation response did not match the contract.');
   }
   return value;
+}
+
+function isConsultationListItem(value: unknown): value is ConsultationListItem {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    isConsultationStatus(value.status) &&
+    typeof value.createdAt === 'string' &&
+    (value.followUpDate === null || typeof value.followUpDate === 'string') &&
+    typeof value.retentionExpiresAt === 'string' &&
+    Array.isArray(value.medicines) &&
+    value.medicines.every(
+      (medicine) => typeof medicine === 'string' && medicine.length <= MAX_SUMMARY_TEXT_LENGTH,
+    )
+  );
+}
+
+function parseListConsultationsResponse(value: unknown): ListConsultationsResponse {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.consultations) ||
+    !value.consultations.every(isConsultationListItem)
+  ) {
+    throw invalidResponse('The consultations list response did not match the contract.');
+  }
+  return { consultations: value.consultations };
 }
 
 function parseStartResponse(value: unknown): StartConsultationResponse {
@@ -1379,7 +1424,8 @@ export class MedClarityApiClient
     ExplanationApi,
     ConversationApi,
     MedicineChecksApi,
-    PreferencesApi
+    PreferencesApi,
+    HistoryApi
 {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
@@ -1407,8 +1453,13 @@ export class MedClarityApiClient
   private consultationHeaders(auth: ConsultationAuth): Record<string, string> {
     const headers: Record<string, string> = {
       ...this.baseHeaders(),
-      Authorization: `Bearer ${auth.accessToken}`,
     };
+    // Session-only authorization (FEAT-011 History restore) omits the bearer entirely:
+    // the server resolves signed-link access whenever an Authorization header is present
+    // and owning-session access only when it is absent (C-006, C-007).
+    if (auth.accessToken) {
+      headers.Authorization = `Bearer ${auth.accessToken}`;
+    }
     if (auth.sessionKey) {
       headers['X-Session-Key'] = auth.sessionKey;
     }
@@ -1522,6 +1573,22 @@ export class MedClarityApiClient
     );
     if (!result.ok) throw toHttpError(result.status, result.body);
     return parsePreference(result.body);
+  }
+
+  async listConsultations(
+    sessionKey: string,
+    options: RequestOptions = {},
+  ): Promise<ListConsultationsResponse> {
+    const result = await this.send(
+      '/consultations',
+      {
+        method: 'GET',
+        headers: this.sessionHeaders(sessionKey),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseListConsultationsResponse(result.body);
   }
 
   async getConsultation(

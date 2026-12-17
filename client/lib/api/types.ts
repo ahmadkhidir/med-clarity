@@ -25,6 +25,21 @@ export interface Consultation {
   retentionExpiresAt: string;
 }
 
+/** C-005 list row: Consultation lifecycle fields plus medicine names from the visit summary medicines section (FEAT-011). Deleted and expired consultations are absent server-side. */
+export interface ConsultationListItem {
+  id: string;
+  status: ConsultationStatus;
+  createdAt: string;
+  followUpDate: string | null;
+  retentionExpiresAt: string;
+  medicines: string[];
+}
+
+/** C-005 response envelope; consultations are ordered newest `createdAt` first. */
+export interface ListConsultationsResponse {
+  consultations: ConsultationListItem[];
+}
+
 /** `ConsentRecord.consentMethod` stored by the server (C-008-C-011). */
 export type ConsentMethod = 'screen' | 'spoken' | 'mixed';
 
@@ -72,9 +87,13 @@ export interface ErrorEnvelope {
   };
 }
 
-/** Credentials accepted by consultation-scoped routes (C-008-C-014). */
+/**
+ * Credentials accepted by consultation-scoped routes (C-005-C-007, C-006, C-008-C-014).
+ * `accessToken` is the signed-link bearer; when it is omitted the owning browser session
+ * key in `X-Session-Key` authorizes the request instead (FEAT-011 History restore).
+ */
 export interface ConsultationAuth {
-  accessToken: string;
+  accessToken?: string;
   sessionKey?: string;
 }
 
