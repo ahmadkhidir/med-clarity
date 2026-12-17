@@ -63,6 +63,28 @@ def _link_hash_for_session(
     return hash_access_token(derived_token)
 
 
+def session_link_candidate_hashes(
+    consultation: Consultation,
+    session_key: str,
+    settings: Settings,
+) -> set[str]:
+    """Return the stored token hashes that prove this session key owns a consultation.
+
+    C-012 restarts the 14-day retention from the most recent accepted recording, so the
+    original creation-window hash is accepted alongside the current retention-window hash
+    without weakening the session-key binding (NFR-021, C-005).
+    """
+    return {
+        _link_hash_for_session(consultation, session_key, settings),
+        _link_hash_for_session(
+            consultation,
+            session_key,
+            settings,
+            expires_at=consultation.created_at + timedelta(days=14),
+        ),
+    }
+
+
 def _resolve_link(
     *,
     session: Session,
@@ -132,18 +154,7 @@ def _resolve_session_key(
         raise AccessError(404)
     if consultation.retention_expires_at <= now:
         raise AccessError(410)
-    # C-012 revision restarts the 14-day retention from the most recent accepted recording.
-    # The original session-derived hash used the consultation creation window, so accept it
-    # alongside the current retention window without weakening the session-key binding.
-    candidate_hashes = {
-        _link_hash_for_session(consultation, session_key, settings),
-        _link_hash_for_session(
-            consultation,
-            session_key,
-            settings,
-            expires_at=consultation.created_at + timedelta(days=14),
-        ),
-    }
+    candidate_hashes = session_link_candidate_hashes(consultation, session_key, settings)
     link = session.scalar(
         select(AccessLink).where(
             AccessLink.consultation_id == consultation_id,
