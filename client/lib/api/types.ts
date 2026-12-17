@@ -361,3 +361,38 @@ export interface AskFollowUpResponse {
   citations: MessageCitation[];
 }
 
+/** Preference.language values from .contracts/schemas/Preference.json (C-002, C-003). */
+export type PreferenceLanguage = ExplanationLanguage;
+
+/** Preference.textSize values from .contracts/schemas/Preference.json (C-003). */
+export type PreferenceTextSize = 'default' | 'large' | 'xlarge';
+
+/**
+ * `Preference` entity (C-002, C-003). Personal data: display and language preferences for one
+ * browser session, bound server-side to the opaque `X-Session-Key`.
+ */
+export interface Preference {
+  id: string;
+  sessionKey: string;
+  language: PreferenceLanguage;
+  textSize: PreferenceTextSize;
+  highContrast: boolean;
+  autoplay: boolean;
+  reduceMotion: boolean;
+  updatedAt: string;
+}
+
+/** C-002 response envelope; `preference` is null when no preference is saved yet. */
+export interface GetPreferencesResponse {
+  preference: Preference | null;
+}
+
+/** C-003 request body; the server assigns `id`, `sessionKey`, and `updatedAt`. */
+export interface SavePreferencesInput {
+  language: PreferenceLanguage;
+  textSize: PreferenceTextSize;
+  highContrast: boolean;
+  autoplay: boolean;
+  reduceMotion: boolean;
+}
+

@@ -1,4 +1,20 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+/** Welcome (route `/`) reads preferences through C-002; answer with a first visit. */
+async function mockFirstVisitPreferences(page: Page): Promise<void> {
+  await page.route(/^https?:\/\/(localhost|127\.0\.0\.1):8000\/preferences/, async (route) => {
+    await route.fulfill({
+      status: 200,
+      headers: {
+        'access-control-allow-origin': '*',
+        'access-control-allow-methods': 'GET, PUT, OPTIONS',
+        'access-control-allow-headers': 'content-type, x-correlation-id, x-session-key',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ preference: null }),
+    });
+  });
+}
 
 test.describe('Phase 0 foundation shell', () => {
   test('renders the shell without console errors or horizontal overflow', async ({ page }) => {
@@ -8,6 +24,7 @@ test.describe('Phase 0 foundation shell', () => {
     });
     page.on('pageerror', (error) => errors.push(error.message));
 
+    await mockFirstVisitPreferences(page);
     const response = await page.goto('/');
     expect(response?.status()).toBe(200);
 
@@ -18,7 +35,7 @@ test.describe('Phase 0 foundation shell', () => {
     ).toBeVisible();
     await expect(page.getByRole('link', { name: 'MedClarity home' })).toHaveAttribute('href', '/');
     await expect(page.getByRole('link', { name: 'History' })).toHaveAttribute('href', '/consultations');
-    await expect(page.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+    await expect(page.getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute('href', '/settings');
 
     const hasHorizontalOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth,
@@ -31,6 +48,7 @@ test.describe('Phase 0 foundation shell', () => {
     page,
     request,
   }) => {
+    await mockFirstVisitPreferences(page);
     await page.goto('/');
     const iconPaths = await page
       .locator('link[rel="icon"], link[rel="apple-touch-icon"]')
