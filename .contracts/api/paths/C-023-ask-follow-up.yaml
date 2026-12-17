@@ -1,19 +1,61 @@
 post:
   x-contract-id: C-023
-  x-contract-status: frozen
+  x-contract-status: frozen-revision-1
   x-contract-entities: [Message, MessageCitation]
   operationId: askFollowUp
   summary: Ask a follow-up question about the visit.
   description: |
-    Stores the patient's question as a `Message` and returns the grounded agent reply as a
-    `Message` with its `MessageCitation` records. The reply is one of `answer`, `refusal`,
-    `escalation`, or `emergency` per `Message.kind`, and carries the FEAT-009 `classification`
-    (`answerable`, `unclear`, `out_of_scope`, `emergency`), `reason`, and `nextStep` on the
-    `Message` entity. The stored patient question carries null for `classification`, `reason`,
-    and `nextStep`. Out-of-scope and diagnosis requests refuse and escalate; an emergency phrase
-    returns the emergency classification and the local emergency number. If the model provider
-    fails, no answer is added and the existing explanation stays (FEAT-006, FEAT-009, NFR-027,
-    NFR-030).
+    Stores one follow-up exchange for a consultation whose `Explanation` is ready and returns
+    the stored patient question, grounded agent reply, and reply citations (FEAT-006, FEAT-009,
+    NFR-027, NFR-030). A follow-up is accepted only with a valid signed link or owning session,
+    granted consent, an existing consultation, and a ready `Explanation`.
+
+    The patient question is stored as a `Message` with role `patient`, kind `question`, the
+    request `text` and `language`, null `classification`, null `reason`, null `nextStep`,
+    and no citations. The agent reply is stored as a `Message` with role `agent` and one kind
+    mapped from its classification: `answerable` to `answer`, `out_of_scope` to `refusal`,
+    `unclear` to `escalation`, and `emergency` to `emergency`. The reply text, reason, and
+    next step are in the question's language while medicine names, doses, and units keep their
+    source form. Every agent reply has a non-null `reason`; `nextStep` is null on an answer and
+    non-null on a refusal, escalation, or emergency reply. Refusal, escalation, and emergency
+    replies store the fixed FEAT-009 copy in that language. An emergency reply carries the
+    configured emergency number (default 112) in `text` and `nextStep` as recorded at creation
+    and carries no citations.
+
+    Classification triggers follow FEAT-009. Emergency phrases classify `emergency` and are never
+    answered. Diagnosis requests, requests to stop, start, change, skip, double, or adjust a
+    medicine or dose, treatment advice beyond the visit and reference, and unrelated or abusive
+    messages classify `out_of_scope`; out-of-scope replies are refusals with no citations and
+    never repeat abusive words. Answers rely only on clear same-consultation transcript segments
+    and/or a MedicineReference fact for a medicine named in the visit and uniquely matched in the
+    reference; an unclear visit instruction with a clear matching reference fact is a reference
+    answer marked unconfirmed, and ambiguous cases classify `unclear` and escalate. Every answer
+    carries at least one valid citation. A transcript citation references an existing
+    same-consultation TranscriptSegment whose `quote` equals the stored segment text verbatim,
+    with `quoteStartSeconds` equal to the segment's start time and `quoteLanguage` equal to the
+    segment's language; an unclear segment is never presented as confirmed support. A reference
+    citation uses `referenceField` `uses`, `warnings`, or `dose`, quotes the selected field
+    text verbatim (one warning entry for `warnings`), and has null `segmentId`,
+    `quoteStartSeconds`, and `quoteLanguage`. Reference data never fills a missing or unclear
+    prescribed dose. Citation quotes stay in their original language; `quoteTranslation` carries
+    the translation into the reply language when the languages differ and is null otherwise. Any
+    answer backed by a reference fact includes "This is general medicine information, not from
+    your visit."; when the visit instruction is unclear while the matching reference fact is
+    clear, the answer includes "The recording was not clear about what the clinician said. This is
+    general medicine information, not from your visit." and does not present the visit instruction
+    as confirmed. Refusals, escalations, and emergencies carry no citations except a
+    dose-not-stated escalation, which carries the transcript citation for the clear quote it
+    shows.
+
+    Persistence and retries: an accepted request stores the patient question, agent reply, and
+    reply citations atomically, and a failed, rejected, rate-limited, or validation-failed request
+    stores none of them while the existing Explanation and earlier conversation stay. The
+    exchange is identified by the transport-only `X-Request-Token` header; repeating the same
+    pending question with the same token returns the stored exchange without storing a second
+    question, reply, or citation. Provider timeout, rate limit, unavailability, refusal, or
+    malformed output after bounded automatic retries stores nothing and returns `502`. A request
+    rate limit stores nothing and returns `429` with a retry delay. The request and response never
+    log or echo question, answer, transcript, or reference text outside the response body.
   tags: [messages]
   security:
     - signedLink: []
@@ -21,6 +63,7 @@ post:
   parameters:
     - $ref: '../openapi.yaml#/components/parameters/CorrelationId'
     - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
+    - $ref: '../openapi.yaml#/components/parameters/RequestToken'
   requestBody:
     required: true
     content:
@@ -36,7 +79,7 @@ post:
               $ref: '../../schemas/Message.json#/properties/language'
   responses:
     '200':
-      description: Question stored and agent reply returned.
+      description: Question stored and grounded agent reply returned; a retry with the same X-Request-Token returns the stored exchange without a duplicate.
       content:
         application/json:
           schema:
@@ -50,13 +93,13 @@ post:
                 $ref: '../../schemas/Message.json'
               citations:
                 type: array
-                description: Citations supporting the reply; empty for refusals, escalations, and emergencies.
+                description: Citations supporting the reply; at least one for answers, empty for refusals, escalations, and emergencies except a dose-not-stated escalation's single clear-quote transcript citation.
                 items:
                   $ref: '../../schemas/MessageCitation.json'
     '401':
       $ref: '../openapi.yaml#/components/responses/Unauthorized'
     '403':
-      description: Consent is required and the consultation is not ready for follow-up questions.
+      description: Consent is required, was declined or revoked, or the consultation's consent state blocks follow-up; no question, reply, or citation is stored.
       content:
         application/json:
           schema:
@@ -64,22 +107,44 @@ post:
     '404':
       $ref: '../openapi.yaml#/components/responses/NotFound'
     '409':
-      description: Explanation is not ready or generation failed; questions cannot be answered yet.
+      description: Explanation is not ready (pending or failed) or no Explanation exists because the visit did not provide clinician instructions or the recording had no usable speech, or extraction is pending or failed; follow-up is not accepted and no question, reply, or citation is stored.
       content:
         application/json:
           schema:
             $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     '410':
-      $ref: '../openapi.yaml#/components/responses/Gone'
+      description: Signed link expired or was revoked, or the consultation was deleted or its 14-day retention elapsed; no question, reply, or citation is stored.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     '422':
-      description: Question text is empty, exceeds its limit, or uses an unsupported language.
+      description: Question text is empty or exceeds 4000 characters, its language is not one of the five supported languages, or the X-Request-Token header is missing, empty, or exceeds 128 characters; no question, reply, or citation is stored.
       content:
         application/json:
           schema:
             $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     '429':
-      $ref: '../openapi.yaml#/components/responses/TooManyRequests'
+      description: Request rate or concurrency limit exceeded; no question, reply, or citation is stored and the client shows the inline rate-limit retry copy and waits before retrying.
+      headers:
+        Retry-After:
+          description: Transport-only delay in seconds before the client may retry the same pending question.
+          schema:
+            type: integer
+            minimum: 0
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     '502':
-      $ref: '../openapi.yaml#/components/responses/BadGateway'
+      description: Model provider failed, timed out, rate-limited, refused, or returned malformed output after bounded automatic retries; no question, reply, or citation is stored, the existing Explanation and earlier conversation remain, and retrying the same pending question with the same X-Request-Token is safe.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     '500':
-      $ref: '../openapi.yaml#/components/responses/ServerError'
+      description: Unexpected server error; no partial exchange is stored and retrying the same pending question with the same X-Request-Token is safe.
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ErrorResponse'

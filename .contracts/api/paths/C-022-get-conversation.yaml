@@ -1,16 +1,40 @@
 get:
   x-contract-id: C-022
-  x-contract-status: frozen
+  x-contract-status: frozen-revision-1
   x-contract-entities: [Message, MessageCitation]
   operationId: getConversation
   summary: Read the consultation follow-up conversation.
   description: |
-    Returns the consultation's `Message` records ordered by `createdAt` ascending, each with its
-    `MessageCitation` records; patient questions have no citations. Agent replies carry the
-    FEAT-009 `classification`, `reason`, and `nextStep` so escalation and emergency cards remain
-    available in conversation history; patient question messages carry null for all three.
-    Escalation and emergency replies are carried as messages with their corresponding `kind`
-    (FEAT-006, FEAT-009).
+    Returns the consultation's stored follow-up conversation: every `Message` in
+    oldest-to-newest order (`createdAt` ascending), with each patient question before its agent
+    reply, and each message with its `MessageCitation` records (FEAT-006, FEAT-009). An empty
+    conversation returns `200` with an empty `messages` array so the client shows the empty
+    hint and keeps the composer available.
+
+    Patient question messages have role `patient`, kind `question`, null `classification`,
+    null `reason`, null `nextStep`, and no citations. Agent reply messages have role `agent`
+    and map one classification to one kind: `answerable` to `answer`, `out_of_scope` to
+    `refusal`, `unclear` to `escalation`, and `emergency` to `emergency`. Every agent
+    reply has a non-null `reason`; `nextStep` is null on an answer and non-null on a refusal,
+    escalation, or emergency reply. Reply text, reason, and next step are in the message's
+    language. Refusal, escalation, and emergency replies carry the fixed FEAT-009 copy in that
+    language; card headings are derived from `kind` rather than stored on the message. Emergency
+    replies store the configured emergency number (default 112) in `text` and `nextStep` as
+    recorded when the reply was created, so the pinned emergency card and its compact bar survive
+    reload until expiry, revocation, or deletion; emergency replies carry no citations.
+
+    Answer replies carry at least one valid citation. Refusals, escalations, and emergencies carry
+    no citations, except a dose-not-stated escalation, which carries the transcript citation for
+    the clear quote it shows. A transcript citation references an existing same-consultation
+    TranscriptSegment; its `quote` equals that segment's stored text verbatim,
+    `quoteStartSeconds` equals the segment's start time, and `quoteLanguage` is that segment's
+    language. A medicine-reference citation references a MedicineReference uniquely matched to a
+    medicine named in the visit, uses `referenceField` `uses`, `warnings`, or `dose`, quotes
+    the selected field text verbatim (one warning entry for `warnings`), and has null
+    `segmentId`, `quoteStartSeconds`, and `quoteLanguage`. Citation quotes always stay in
+    their original language; `quoteTranslation` carries the translation into the reply language
+    when the languages differ and is null otherwise. Reference data never fills a missing or
+    unclear prescribed dose, and an unclear segment is never presented as confirmed support.
   tags: [messages]
   security:
     - signedLink: []
@@ -20,7 +44,7 @@ get:
     - $ref: '../openapi.yaml#/components/parameters/ConsultationId'
   responses:
     '200':
-      description: Conversation messages with citations.
+      description: Conversation messages with citations, ordered oldest to newest; empty when the consultation has no follow-up messages.
       content:
         application/json:
           schema:
@@ -30,7 +54,7 @@ get:
             properties:
               messages:
                 type: array
-                description: Messages ordered by createdAt ascending.
+                description: Messages ordered oldest to newest (createdAt ascending), each patient question before its agent reply.
                 items:
                   type: object
                   additionalProperties: false
@@ -58,7 +82,7 @@ get:
                       $ref: '../../schemas/Message.json#/properties/createdAt'
                     citations:
                       type: array
-                      description: Message citations supporting this message; empty for patient questions or refusals/escalations without citations.
+                      description: Message citations supporting this message; empty for patient questions, refusals, escalations other than a dose-not-stated escalation, and emergencies. Answer replies carry at least one.
                       items:
                         $ref: '../../schemas/MessageCitation.json'
     '401':
