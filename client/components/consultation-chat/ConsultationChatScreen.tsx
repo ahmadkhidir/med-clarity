@@ -14,6 +14,7 @@ import {
   ApiError,
   createApiClient,
   type ConversationApi,
+  type MedicineChecksApi,
   type MedClarityApi,
   type RecordingApi,
   type SummaryApi,
@@ -150,6 +151,8 @@ import { LanguagePicker, LanguagePickerTrigger } from './LanguagePicker';
 import { FollowUpComposer } from './FollowUpComposer';
 import { FollowUpSection } from './FollowUpSection';
 import { MessageEvidencePanel, type MessageCitationSelection } from './MessageEvidencePanel';
+import { PrescriptionPhoto, PrescriptionPhotoTrigger } from './PrescriptionPhoto';
+import { visitMedicineCandidates } from '@/lib/medicine_check/medicineCheckState';
 import { ProcessingPanel } from './ProcessingPanel';
 import styles from './ConsultationChat.module.css';
 import { SummaryEvidencePanel } from './SummaryEvidencePanel';
@@ -169,7 +172,7 @@ import {
 } from '@/lib/explanation/explanationAudio';
 
 /**
- * Consultation Chat screen composition for FEAT-003-FEAT-008 (screen
+ * Consultation Chat screen composition for FEAT-003-FEAT-008 and FEAT-010 (screen
  * 04-consultation-chat).
  *
  * Boots from the stored consultation flow (C-004 signed link) and reads C-006, C-013, C-015,
@@ -177,7 +180,8 @@ import {
  * and stops explanation audio (FEAT-008); the audio player reads the ready explanation through
  * C-021 with play, pause, replay, and ordered part queueing. While transcription, summary extraction, or explanation generation
  * is processing it polls and stops cleanly on unmount or offline; a provider failure offers
- * C-016, C-028, or C-020 retry. A ready explanation replaces the visit summary in the
+ * C-016, C-028, or C-020 retry. The prescription photo dialog (FEAT-010, C-024-C-027) opens
+ * from the explanation header or the visit-summary state and blocks the chat until closed. A ready explanation replaces the visit summary in the
  * Explanation tab while the Transcript tab stays available; no summary, explanation, or
  * transcript content is written to browser storage.
  */
@@ -198,7 +202,8 @@ export type ConsultationChatApi = Pick<
 > &
   Pick<RecordingApi, 'getRecordingStatus' | 'getRecordingAudio'> &
   SummaryApi &
-  ConversationApi;
+  ConversationApi &
+  MedicineChecksApi;
 
 export interface ConsultationChatScreenProps {
   consultationId: string;
@@ -293,6 +298,7 @@ export function ConsultationChatScreen({
     initialTranslationState,
   );
   const [languagePickerOpen, setLanguagePickerOpen] = useState(false);
+  const [prescriptionPhotoOpen, setPrescriptionPhotoOpen] = useState(false);
   const [auth, setAuth] = useState<ConsultationAuth | null>(null);
   const [evidence, setEvidence] = useState<SummarySourceSelection | null>(null);
   const [citationSelection, setCitationSelection] =
@@ -1650,6 +1656,18 @@ export function ConsultationChatScreen({
     }
   }, [transcriptAudioStatus]);
 
+  // Medicines named in the visit summary, offered on a photo mismatch (FEAT-010, C-027).
+  const visitCandidates = useMemo(
+    () => visitMedicineCandidates(state.summaryItems),
+    [state.summaryItems],
+  );
+
+  const handleOpenPrescriptionPhoto = useCallback((): void => {
+    if (transcriptAudio.state.status === 'playing') transcriptAudio.pause();
+    explanationAudioRef.current.pause();
+    setPrescriptionPhotoOpen(true);
+  }, [transcriptAudio]);
+
   const segmentsById = useMemo(() => {
     const map = new Map<string, TranscriptSegment>();
     for (const segment of state.segments) map.set(segment.id, segment);
@@ -2126,10 +2144,16 @@ export function ConsultationChatScreen({
                   }
                   headerAction={
                     explanation.explanation ? (
-                      <LanguagePickerTrigger
-                        language={explanation.explanation.language}
-                        onOpen={() => setLanguagePickerOpen(true)}
-                      />
+                      <div className="flex flex-wrap items-center gap-space-2">
+                        <PrescriptionPhotoTrigger
+                          onOpen={handleOpenPrescriptionPhoto}
+                          disabled={!auth}
+                        />
+                        <LanguagePickerTrigger
+                          language={explanation.explanation.language}
+                          onOpen={() => setLanguagePickerOpen(true)}
+                        />
+                      </div>
                     ) : undefined
                   }
                 />
@@ -2160,6 +2184,12 @@ export function ConsultationChatScreen({
                 ) : (
                   <ExplanationPendingNotice status={EXPLANATION_PENDING_STATUS} />
                 )}
+                <div>
+                  <PrescriptionPhotoTrigger
+                    onOpen={handleOpenPrescriptionPhoto}
+                    disabled={!auth}
+                  />
+                </div>
                 <VisitSummaryView
                   items={state.summaryItems}
                   segmentsById={segmentsById}
@@ -2219,6 +2249,17 @@ export function ConsultationChatScreen({
           currentLanguage={explanation.explanation.language}
           onApply={(language) => void handleApplyLanguage(language)}
           onClose={() => setLanguagePickerOpen(false)}
+        />
+      )}
+
+      {prescriptionPhotoOpen && auth && (
+        <PrescriptionPhoto
+          api={api}
+          consultationId={consultationId}
+          auth={auth}
+          visitCandidates={visitCandidates}
+          isOnline={isOnline}
+          onClose={() => setPrescriptionPhotoOpen(false)}
         />
       )}
 

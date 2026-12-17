@@ -99,6 +99,10 @@ interface MockApi {
   getExplanationAudio: ReturnType<typeof vi.fn>;
   getConversation: ReturnType<typeof vi.fn>;
   askFollowUp: ReturnType<typeof vi.fn>;
+  listMedicineChecks: ReturnType<typeof vi.fn>;
+  checkPrescriptionPhoto: ReturnType<typeof vi.fn>;
+  createManualMedicineCheck: ReturnType<typeof vi.fn>;
+  confirmMedicineCheck: ReturnType<typeof vi.fn>;
 }
 
 function createMockApi(): MockApi {
@@ -117,6 +121,10 @@ function createMockApi(): MockApi {
   const getExplanationAudio = vi.fn();
   const getConversation = vi.fn();
   const askFollowUp = vi.fn();
+  const listMedicineChecks = vi.fn();
+  const checkPrescriptionPhoto = vi.fn();
+  const createManualMedicineCheck = vi.fn();
+  const confirmMedicineCheck = vi.fn();
   return {
     api: {
       startConsultation,
@@ -134,6 +142,10 @@ function createMockApi(): MockApi {
       getExplanationAudio,
       getConversation,
       askFollowUp,
+      listMedicineChecks,
+      checkPrescriptionPhoto,
+      createManualMedicineCheck,
+      confirmMedicineCheck,
     },
     startConsultation,
     getConsultation,
@@ -150,6 +162,10 @@ function createMockApi(): MockApi {
     getExplanationAudio,
     getConversation,
     askFollowUp,
+    listMedicineChecks,
+    checkPrescriptionPhoto,
+    createManualMedicineCheck,
+    confirmMedicineCheck,
   };
 }
 
