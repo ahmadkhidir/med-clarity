@@ -170,6 +170,8 @@ def test_request_sends_responses_input_audio_with_explicit_user_agent() -> None:
     assert headers["content-type"] == "application/json"
     assert headers["user-agent"] == "MedClarity-Server/1.0"
     assert not headers["user-agent"].lower().startswith("python-urllib")
+    # Go gateway returns MissingSessionID/400 without x-opencode-session (#131).
+    assert headers["x-opencode-session"] == "medclarity-server"
     assert headers["idempotency-key"] == "transcription:rec-1"
 
     body = json.loads(request.data.decode("utf-8"))  # type: ignore[attr-defined]
@@ -181,8 +183,15 @@ def test_request_sends_responses_input_audio_with_explicit_user_agent() -> None:
     assert "clinician" in body["instructions"]
     content = body["input"][0]["content"]
     audio_part = next(part for part in content if part["type"] == "input_audio")
-    assert audio_part["format"] == "wav"
-    assert base64.b64decode(audio_part["audio"]) == AUDIO_BYTES
+    # Documented Responses shape (#131): nested input_audio data/format, no "audio" key.
+    assert audio_part == {
+        "type": "input_audio",
+        "input_audio": {
+            "data": base64.b64encode(AUDIO_BYTES).decode("ascii"),
+            "format": "wav",
+        },
+    }
+    assert base64.b64decode(audio_part["input_audio"]["data"]) == AUDIO_BYTES
 
 
 def test_mpeg_audio_maps_to_mp3_and_small_token_budget_is_floored() -> None:
@@ -205,7 +214,9 @@ def test_mpeg_audio_maps_to_mp3_and_small_token_budget_is_floored() -> None:
     body = json.loads(opener.requests[0].data.decode("utf-8"))  # type: ignore[attr-defined]
     audio_part = body["input"][0]["content"][0]
     assert audio_part["type"] == "input_audio"
-    assert audio_part["format"] == "mp3"
+    assert audio_part["input_audio"]["format"] == "mp3"
+    assert base64.b64decode(audio_part["input_audio"]["data"]) == AUDIO_BYTES
+    assert "audio" not in audio_part
     assert body["max_output_tokens"] == 8192
 
 

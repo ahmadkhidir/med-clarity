@@ -153,6 +153,8 @@ def test_request_sends_responses_instructions_and_separate_untrusted_data() -> N
     assert headers["content-type"] == "application/json"
     assert headers["user-agent"] == "MedClarity-Server/1.0"
     assert not headers["user-agent"].lower().startswith("python-urllib")
+    # Go gateway returns MissingSessionID/400 without x-opencode-session (#131).
+    assert headers["x-opencode-session"] == "medclarity-server"
     assert headers["idempotency-key"] == "visit-extraction:c-1"
 
     body = json.loads(request.data.decode("utf-8"))  # type: ignore[attr-defined]

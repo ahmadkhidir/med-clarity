@@ -119,6 +119,9 @@ def test_request_sends_pinned_model_language_text_and_idempotency() -> None:
     headers = {key.lower(): value for key, value in request.headers.items()}  # type: ignore[attr-defined]
     assert headers["authorization"] == f"Bearer {SECRET_KEY}"
     assert headers["accept"] == "audio/mpeg"
+    assert headers["user-agent"] == "MedClarity-Server/1.0"
+    assert not headers["user-agent"].lower().startswith("python-urllib")
+    assert headers["x-opencode-session"] == "medclarity-server"
     body = request.data  # type: ignore[attr-defined]
     assert b"synthetic-tts" in body
     assert b"tts-fixture-v1" in body
