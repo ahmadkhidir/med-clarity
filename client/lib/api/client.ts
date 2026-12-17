@@ -20,6 +20,7 @@ import type {
   GetConversationResponse,
   GetExplanationAudioInput,
   GetExplanationResponse,
+  GetPreferencesResponse,
   GetRecordingStatusResponse,
   GetTranscriptResponse,
   GetVisitSummaryResponse,
@@ -29,6 +30,9 @@ import type {
   MessageKind,
   MessageRole,
   MessageWithCitations,
+  Preference,
+  PreferenceTextSize,
+  SavePreferencesInput,
   StartConsultationResponse,
   SummaryFlag,
   SummarySection,
@@ -99,6 +103,7 @@ const SUMMARY_FLAGS = [
   'unverified_medicine',
 ] as const;
 const EXPLANATION_LANGUAGES = ['en-NG', 'pcm', 'ha', 'yo', 'ig'] as const;
+const PREFERENCE_TEXT_SIZES = ['default', 'large', 'xlarge'] as const;
 const EXPLANATION_STATUSES = ['pending', 'ready', 'failed'] as const;
 const EXPLANATION_REFERENCE_FIELDS = ['uses', 'warnings', 'dose'] as const;
 const MESSAGE_ROLES = ['patient', 'agent'] as const;
@@ -354,6 +359,22 @@ export interface ExplanationApi {
   ): Promise<ExplanationAudioPart>;
 }
 
+/**
+ * Session preference routes from C-002 and C-003 (FEAT-001, FEAT-012). Preferences are bound
+ * to the browser session key sent in `X-Session-Key`; no bearer token is involved.
+ */
+export interface PreferencesApi {
+  getPreferences(
+    sessionKey: string,
+    options?: RequestOptions,
+  ): Promise<GetPreferencesResponse>;
+  savePreferences(
+    sessionKey: string,
+    input: SavePreferencesInput,
+    options?: RequestOptions,
+  ): Promise<Preference>;
+}
+
 function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, '');
 }
@@ -487,6 +508,43 @@ function parseGetConsentResponse(value: unknown): GetConsentResponse {
   }
   if (value.consent === null) return { consent: null };
   return { consent: parseConsentRecord(value.consent) };
+}
+
+function isPreferenceTextSize(value: unknown): value is PreferenceTextSize {
+  return (
+    typeof value === 'string' &&
+    (PREFERENCE_TEXT_SIZES as readonly string[]).includes(value)
+  );
+}
+
+function isPreference(value: unknown): value is Preference {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.sessionKey === 'string' &&
+    value.sessionKey.length <= 128 &&
+    isExplanationLanguage(value.language) &&
+    isPreferenceTextSize(value.textSize) &&
+    typeof value.highContrast === 'boolean' &&
+    typeof value.autoplay === 'boolean' &&
+    typeof value.reduceMotion === 'boolean' &&
+    isValidDateTime(value.updatedAt)
+  );
+}
+
+function parsePreference(value: unknown): Preference {
+  if (!isPreference(value)) {
+    throw invalidResponse('The preference response did not match the contract.');
+  }
+  return value;
+}
+
+function parseGetPreferencesResponse(value: unknown): GetPreferencesResponse {
+  if (!isRecord(value) || !('preference' in value)) {
+    throw invalidResponse('The preference response did not match the contract.');
+  }
+  if (value.preference === null) return { preference: null };
+  return { preference: parsePreference(value.preference) };
 }
 
 function isVisitSummaryStatus(value: unknown): value is VisitSummary['status'] {
@@ -1095,7 +1153,13 @@ function toHttpError(
 }
 
 export class MedClarityApiClient
-  implements MedClarityApi, RecordingApi, SummaryApi, ExplanationApi, ConversationApi
+  implements
+    MedClarityApi,
+    RecordingApi,
+    SummaryApi,
+    ExplanationApi,
+    ConversationApi,
+    PreferencesApi
 {
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
@@ -1111,6 +1175,13 @@ export class MedClarityApiClient
 
   private baseHeaders(): Record<string, string> {
     return { 'X-Correlation-ID': this.createCorrelationId() };
+  }
+
+  private sessionHeaders(sessionKey: string): Record<string, string> {
+    return {
+      ...this.baseHeaders(),
+      'X-Session-Key': sessionKey,
+    };
   }
 
   private consultationHeaders(auth: ConsultationAuth): Record<string, string> {
@@ -1173,6 +1244,64 @@ export class MedClarityApiClient
     );
     if (!result.ok) throw toHttpError(result.status, result.body);
     return parseStartResponse(result.body);
+  }
+
+  async getPreferences(
+    sessionKey: string,
+    options: RequestOptions = {},
+  ): Promise<GetPreferencesResponse> {
+    const result = await this.send(
+      '/preferences',
+      {
+        method: 'GET',
+        headers: this.sessionHeaders(sessionKey),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parseGetPreferencesResponse(result.body);
+  }
+
+  async savePreferences(
+    sessionKey: string,
+    input: SavePreferencesInput,
+    options: RequestOptions = {},
+  ): Promise<Preference> {
+    if (
+      !isExplanationLanguage(input.language) ||
+      !isPreferenceTextSize(input.textSize) ||
+      typeof input.highContrast !== 'boolean' ||
+      typeof input.autoplay !== 'boolean' ||
+      typeof input.reduceMotion !== 'boolean'
+    ) {
+      throw new ApiError({
+        kind: 'http',
+        status: 422,
+        code: 'invalid_preference',
+        message: 'The preference was missing or invalid.',
+        retryable: false,
+      });
+    }
+    const result = await this.send(
+      '/preferences/current',
+      {
+        method: 'PUT',
+        headers: {
+          ...this.sessionHeaders(sessionKey),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          language: input.language,
+          textSize: input.textSize,
+          highContrast: input.highContrast,
+          autoplay: input.autoplay,
+          reduceMotion: input.reduceMotion,
+        }),
+      },
+      options.signal,
+    );
+    if (!result.ok) throw toHttpError(result.status, result.body);
+    return parsePreference(result.body);
   }
 
   async getConsultation(
