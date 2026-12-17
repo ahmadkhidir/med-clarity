@@ -57,6 +57,7 @@ def test_pinned_speech_recognition_and_queue_settings_load_and_mask_secrets(
     monkeypatch.setenv("SPEECH_RECOGNITION_LANGUAGE", "en-NG")
     monkeypatch.setenv("SPEECH_RECOGNITION_TEMPERATURE", "0.0")
     monkeypatch.setenv("SPEECH_RECOGNITION_TIMEOUT_SECONDS", "12.5")
+    monkeypatch.setenv("SPEECH_RECOGNITION_MAX_OUTPUT_TOKENS", "16384")
     monkeypatch.setenv("TRANSCRIPTION_MAX_ATTEMPTS", "4")
     monkeypatch.setenv("TRANSCRIPTION_BACKOFF_BASE_SECONDS", "2.5")
     monkeypatch.setenv("TRANSCRIPTION_WORKER_POLL_SECONDS", "1.5")
@@ -72,6 +73,7 @@ def test_pinned_speech_recognition_and_queue_settings_load_and_mask_secrets(
     assert settings.speech_recognition_language == "en-NG"
     assert settings.speech_recognition_temperature == 0.0
     assert settings.speech_recognition_timeout_seconds == 12.5
+    assert settings.speech_recognition_max_output_tokens == 16384
     assert settings.transcription_max_attempts == 4
     assert settings.transcription_backoff_base_seconds == 2.5
     assert settings.transcription_worker_poll_seconds == 1.5

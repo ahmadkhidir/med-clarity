@@ -1,5 +1,6 @@
-"""Consultation routes implementing C-004 (`POST /consultations/start`), C-006
-(`GET /consultations/{consultationId}`), and C-007 (delete consultation content)."""
+"""Consultation routes implementing C-004 (`POST /consultations/start`), C-005
+(`GET /consultations`), C-006 (`GET /consultations/{consultationId}`), and C-007
+(delete consultation content)."""
 
 from __future__ import annotations
 
@@ -27,9 +28,36 @@ from app.schemas.consent import (
     StartConsultationResponse,
     consultation_response,
 )
+from app.schemas.consultation import (
+    ListConsultationsResponse,
+    consultation_list_item_response,
+)
 from app.services.consent import AccessContext, ConsentService, ConsentServiceError
+from app.services.consultation_history import ConsultationHistoryService
 
 router = APIRouter(tags=["consultations"])
+
+
+@router.get(
+    "/consultations",
+    operation_id="listConsultations",
+    summary="List saved consultations for the current session.",
+    response_model=ListConsultationsResponse,
+)
+def list_consultations(
+    session_key: Annotated[str, Depends(require_session_key)],
+    session: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> ListConsultationsResponse:
+    """Return the session's saved consultations, newest first, with medicine names (C-005)."""
+    service = ConsultationHistoryService(session=session, settings=settings, clock=clock)
+    rows = service.list_consultations(session_key)
+    return ListConsultationsResponse(
+        consultations=[
+            consultation_list_item_response(row.consultation, row.medicines) for row in rows
+        ]
+    )
 
 
 @router.get(
