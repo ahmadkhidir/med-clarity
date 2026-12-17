@@ -94,6 +94,20 @@ class TranslateExplanationRequest(BaseModel):
 TranslateExplanationResponse = GetExplanationResponse
 
 
+class ExplanationAudioRequest(BaseModel):
+    """Request body for spoken explanation audio (C-021, FEAT-008).
+
+    ``language`` stays a plain string so languages without a voice (pcm, yo, ig) reach the
+    service and return the contract's ``audio_unavailable`` 422 instead of a generic shape
+    validation error. ``part`` is the transport-only zero-based part index.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    language: str = Field(min_length=1, max_length=16)
+    part: int = Field(default=0, ge=0)
+
+
 def explanation_response(explanation: Explanation) -> ExplanationResponse:
     """Project an ORM Explanation row onto the frozen contract entity shape."""
     return ExplanationResponse(
