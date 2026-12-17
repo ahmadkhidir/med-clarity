@@ -85,6 +85,8 @@ class Settings(BaseSettings):
     speech_synthesis_provider: str | None = None
     speech_synthesis_model_id: str | None = None
     speech_synthesis_api_key: SecretStr | None = None
+    speech_synthesis_endpoint: str | None = None
+    speech_synthesis_timeout_seconds: float = Field(default=30.0, gt=0)
     policy_version: str | None = None
 
     openfda_api_base_url: str = "https://api.fda.gov"
