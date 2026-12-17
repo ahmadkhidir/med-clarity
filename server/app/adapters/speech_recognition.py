@@ -110,8 +110,9 @@ class SpeechRecognitionUnsupportedFormat(SpeechRecognitionError):
     """Recording format cannot be sent as a wav/mp3 input_audio part (FEAT-003).
 
     The Responses API accepts wav/mp3 audio parts only, so a recording in another accepted
-    upload format (webm/mp4) fails here with a fixed safe code instead of being mislabeled
-    or sent to the provider. Conversion to wav/mp3 before the call is a separate step.
+    upload format fails here with a fixed safe code instead of being mislabeled or sent
+    to the provider. The transcription job converts webm/mp4 to wav before calling (see
+    app.adapters.audio_conversion); this guard stays fail-closed for anything else.
     """
 
     def __init__(self) -> None:
