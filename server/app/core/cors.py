@@ -2,8 +2,9 @@
 
 The client is served from its own origin and calls the API gateway over HTTPS/JSON with the
 `Authorization`, `Content-Type`, `X-Session-Key`, `X-Correlation-ID`, and `X-Request-Token`
-headers. Rate-limited follow-up responses also expose `Retry-After` to the browser. Allowed origins
-come from the environment-backed allowlist, never a `*` wildcard with credentials.
+headers. Rate-limited follow-up responses also expose `Retry-After` to the browser, and explanation
+audio responses expose the `X-Audio-*` part headers the client reads (C-021, FEAT-008). Allowed
+origins come from the environment-backed allowlist, never a `*` wildcard with credentials.
 """
 
 from __future__ import annotations
@@ -21,7 +22,13 @@ ALLOWED_HEADERS = (
     "X-Correlation-ID",
     "X-Request-Token",
 )
-EXPOSED_HEADERS = ("X-Correlation-ID", "Retry-After")
+EXPOSED_HEADERS = (
+    "X-Correlation-ID",
+    "Retry-After",
+    "X-Audio-Duration-Seconds",
+    "X-Audio-Part-Index",
+    "X-Audio-Part-Count",
+)
 
 # Local development and test runs boot the browser client on an ephemeral loopback port. This
 # fallback applies only when no explicit allowlist is configured and never in production.

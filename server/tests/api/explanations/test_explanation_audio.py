@@ -460,3 +460,41 @@ def test_audio_rejects_invalid_request_shape(
     )
     assert negative_part.status_code == 422, negative_part.text
     assert speech.calls == []
+
+
+def test_browser_origin_audio_response_exposes_x_audio_headers(
+    api_client: TestClient,
+    session_factory: sessionmaker[Session],
+    speech: FakeSpeechSynthesis,
+) -> None:
+    """A browser-origin C-021 response exposes X-Audio part headers (C-021, FEAT-008, NFR-017).
+
+    Regression for #112: the endpoint set X-Audio-* headers, but without
+    Access-Control-Expose-Headers browser fetch read them as null and the
+    client showed the audio-generation error state. The loopback origin is
+    allowed by the non-production fallback in the application fixture.
+    """
+    consultation_id = _seed_ready(api_client, session_factory)
+    origin = "http://localhost:3000"
+
+    response = _post_audio(
+        api_client,
+        consultation_id,
+        correlation_id="corr-audio-cors",
+        headers={**session_headers(), "Origin": origin},
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.headers["access-control-allow-origin"] == origin
+    assert response.headers["x-audio-part-index"] == "0"
+    assert response.headers["x-audio-part-count"] == "1"
+    assert float(response.headers["x-audio-duration-seconds"]) == 3.25
+    exposed_headers = {
+        header.strip().lower()
+        for header in response.headers["access-control-expose-headers"].split(",")
+    }
+    assert {
+        "x-audio-duration-seconds",
+        "x-audio-part-index",
+        "x-audio-part-count",
+    } <= exposed_headers
