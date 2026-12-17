@@ -71,6 +71,9 @@ class Settings(BaseSettings):
     explanation_max_attempts: int = Field(default=3, ge=1, le=20)
     explanation_backoff_base_seconds: float = Field(default=5.0, gt=0)
     explanation_worker_poll_seconds: float = Field(default=2.0, gt=0)
+    # Explanation translation is synchronous and bounded (FEAT-007, NFR-005).
+    translation_max_attempts: int = Field(default=3, ge=1, le=10)
+    translation_backoff_base_seconds: float = Field(default=0.1, ge=0.0, le=5.0)
     # Follow-up answers are synchronous and bounded by the NFR-004 latency budget (FEAT-006).
     follow_up_max_attempts: int = Field(default=3, ge=1, le=10)
     follow_up_backoff_base_seconds: float = Field(default=0.1, ge=0.0, le=5.0)

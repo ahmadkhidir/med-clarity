@@ -82,6 +82,18 @@ class GetExplanationResponse(BaseModel):
     statements: list[ExplanationStatementResponse]
 
 
+class TranslateExplanationRequest(BaseModel):
+    """Request body for the explanation translations route (C-019, FEAT-007)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    language: str = Field(min_length=1, max_length=16)
+
+
+# The C-019 success body has exactly the C-018 explanation/statement shape (FEAT-007).
+TranslateExplanationResponse = GetExplanationResponse
+
+
 def explanation_response(explanation: Explanation) -> ExplanationResponse:
     """Project an ORM Explanation row onto the frozen contract entity shape."""
     return ExplanationResponse(
