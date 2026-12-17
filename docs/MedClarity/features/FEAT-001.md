@@ -9,7 +9,7 @@
 As Dr. Tunde Balogun, I want to see and approve what is recorded before the visit starts, so that I can protect my patients and myself.
 
 **Description:**
-Before the recorder starts, the patient sees a short consent screen that names what is recorded, how long it is kept, who can hear it, and how to delete it. The screen shows the empty or awaiting state and no consent record exists until the patient confirms. Confirming creates the consent record with method screen. The patient then asks the clinician to read or listen to the same screen, and the clinician approves or declines in the app; if the clinician approves after spoken consent, the method becomes mixed. Recording stays off until both approvals are captured. A decline ends the attempt without starting the recorder.
+Before the recorder starts, the patient sees a short consent screen that names what is recorded, how long it is kept, who can hear it, and how to delete it. The screen names the pinned provider in [architecture](../architecture.md) as the recipient of the recording audio and, when the patient uses them, the prescription photo and the follow-up question. The screen shows the empty or awaiting state and no consent record exists until the patient confirms. Confirming creates the consent record with method screen. The patient then asks the clinician to read or listen to the same screen, and the clinician approves or declines in the app; if the clinician approves after spoken consent, the method becomes mixed. Recording stays off until both approvals are captured. A decline ends the attempt without starting the recorder.
 
 **Acceptance Criteria:**
 - **Given** a patient starts a new consultation

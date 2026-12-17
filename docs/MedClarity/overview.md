@@ -119,8 +119,8 @@ The prototype is tested with 20 to 30 patients and caregivers in Nigeria, using 
 
 | # | Dependency | Type | Blocks | Status |
 |---|---|---|---|---|
-| D1 | Speech recognition provider | Vendor | Prototype build | To select |
-| D2 | Multimodal model provider | Vendor | Prototype build | To select |
+| D1 | Speech recognition provider | Vendor | Prototype build | Selected: Muse Ember 1.1 via the OpenAI-compatible Responses API |
+| D2 | Multimodal model provider | Vendor | Prototype build | Selected: Muse Ember 1.1 via the OpenAI-compatible Responses API |
 | D3 | Hausa speech synthesis | Vendor | Audio feature | Free tier only |
 | D4 | openFDA labels and the Nigeria Essential Medicines List 2020 | Data | Medicine reference | Available |
 | D5 | Consent protocol, ethics review, and NDPA review | Legal | Tester recordings | Open |

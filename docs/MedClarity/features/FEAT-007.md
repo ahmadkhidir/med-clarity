@@ -15,6 +15,7 @@ The initial explanation is stored in en-NG. The patient or caregiver chooses one
 - **Input:** the en-NG explanation text, its citation identifiers, and the target language.
 - **Output:** a translated explanation version in the target language with the same sections, citation identifiers, and doses; each quote keeps the original text and gains a translation.
 - **Output contract:** structured sections with citation identifiers and doses preserved; the translated version is pending, ready, or failed, and the client links each translated statement to the same source as the original.
+- **Provider output:** structured JSON from Muse Ember 1.1 through the OpenAI-compatible Responses API (pinned in [architecture](../architecture.md)), preserving citation identifiers and doses; malformed output follows the fallback rule below.
 - **Fallback:** if translation fails, the translated version is failed, the en-NG explanation stays, and a notice says the translation is unavailable; citations are never dropped.
 
 **Acceptance Criteria:**

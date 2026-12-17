@@ -12,9 +12,10 @@ As Folake Adebayo, I want to hear the explanation, so that I do not have to read
 The patient can play the explanation as audio in English or Hausa, with play, pause, and replay. The text stays on screen and highlights the part being read. When the current language has no audio voice, the app says so and offers the English audio.
 
 **Model Behavior:**
-- **Input:** the explanation text and a supported audio language.
+- **Input:** the explanation text and a supported audio language, sent to a separate speech synthesis provider; the pinned language model returns text and structured JSON only and produces no audio.
 - **Output:** ordered audio parts for the explanation.
 - **Output contract:** ordered audio parts, each with a part index, part count, and part duration; the client plays parts in order, queues the next part, offers play, pause, and replay, and keeps the text visible.
+- **Provider:** speech synthesis stays with the separate provider pinned in [architecture](../architecture.md); the NFR-029 intelligibility bar in [nfr](../nfr.md) is measured on that provider output.
 - **Fallback:** if audio fails or the language has no voice, the text remains and a notice says audio is unavailable; English audio is offered when possible.
 
 **Acceptance Criteria:**

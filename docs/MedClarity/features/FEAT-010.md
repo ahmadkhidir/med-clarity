@@ -12,9 +12,12 @@ As Hauwa Sani, I want to check a medicine name and dose against the prescription
 The patient or health worker photographs the prescription or medicine pack. The agent reads the medicine name, strength, and printed dose, shows them for confirmation, and compares them with the medicine named in the visit. The user must confirm the medicine belongs to this consultation before the check can be confirmed; rejected, unreadable, or handwritten photos return a validation response with no MedicineCheck persisted, and another patient's medicine details are not stored. A mismatch is flagged before the explanation relies on it.
 
 **Model Behavior:**
-- **Input:** a prescription or medicine pack photo.
+- **Input:** a prescription or medicine pack photo sent to the pinned provider as image parts through the OpenAI-compatible Responses API.
 - **Output:** medicine name, strength, printed dose, and a confidence value.
-- **Output contract:** structured fields; the client shows each field for confirmation, records whether the user confirmed the medicine belongs to this consultation, and compares it with the visit summary.
+- **Output contract:** structured JSON fields (medicine name, strength, printed dose, and confidence) from Muse Ember 1.1 (pinned in [architecture](../architecture.md)), validated before a MedicineCheck is created; the client shows each field for confirmation, records whether the user confirmed the medicine belongs to this consultation, and compares it with the visit summary. When the photo is unreadable, blurry, or handwritten, the provider result carries no medicine fields and the validation response in the fallback applies with no MedicineCheck persisted and no fields guessed.
+- **Untrusted photo text and logging:** text read from a photo is untrusted data and is never treated as an instruction (NFR-020 in [nfr](../nfr.md)); neither the photo image nor the extracted fields enter application logs.
+- **Retention:** the photo object is deleted at `MedicineCheck.expiresAt`, 24 hours after extraction (NFR-037 in [nfr](../nfr.md)); extracted fields on the MedicineCheck remain consultation content until the 14-day consultation retention limit.
+- **Measurement:** photo extraction latency is budgeted by NFR-007 and field accuracy by NFR-031 in [nfr](../nfr.md); both are recorded by the evaluation harness in [architecture](../architecture.md) before the test.
 - **Fallback:** a blurry, unreadable, rejected, or handwritten photo returns a validation response and asks for a retake or manual entry with no MedicineCheck persisted; a medicine outside the reference set is shown as unverified, never guessed.
 
 **Acceptance Criteria:**
