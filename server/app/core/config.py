@@ -71,6 +71,14 @@ class Settings(BaseSettings):
     explanation_max_attempts: int = Field(default=3, ge=1, le=20)
     explanation_backoff_base_seconds: float = Field(default=5.0, gt=0)
     explanation_worker_poll_seconds: float = Field(default=2.0, gt=0)
+    # Follow-up answers are synchronous and bounded by the NFR-004 latency budget (FEAT-006).
+    follow_up_max_attempts: int = Field(default=3, ge=1, le=10)
+    follow_up_backoff_base_seconds: float = Field(default=0.1, ge=0.0, le=5.0)
+    follow_up_latency_budget_seconds: float = Field(default=10.0, gt=0)
+    follow_up_max_requests_per_minute: int = Field(default=20, ge=1, le=240)
+    follow_up_max_concurrent_requests: int = Field(default=3, ge=1, le=20)
+    follow_up_concurrency_retry_after_seconds: int = Field(default=1, ge=0, le=300)
+    emergency_number: str = "112"
     speech_synthesis_provider: str | None = None
     speech_synthesis_model_id: str | None = None
     speech_synthesis_api_key: SecretStr | None = None
@@ -83,6 +91,19 @@ class Settings(BaseSettings):
     feature_prescription_photo: bool = False
     feature_consultation_history: bool = False
     feature_settings_preferences: bool = False
+
+    @field_validator("emergency_number", mode="before")
+    @classmethod
+    def _normalize_emergency_number(cls, value: object) -> object:
+        """Keep the configured local emergency number as a short non-empty string."""
+        if isinstance(value, str):
+            normalized = value.strip()
+            if not normalized or len(normalized) > 32:
+                raise ValueError(
+                    "EMERGENCY_NUMBER must be a non-empty value of at most 32 characters"
+                )
+            return normalized
+        return value
 
     @field_validator("log_level", mode="before")
     @classmethod

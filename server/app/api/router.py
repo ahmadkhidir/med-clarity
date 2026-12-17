@@ -8,6 +8,7 @@ from app.api.consent import router as consent_router
 from app.api.consultations import router as consultations_router
 from app.api.explanations import router as explanations_router
 from app.api.health import router as health_router
+from app.api.messages import router as messages_router
 from app.api.recordings import router as recordings_router
 from app.api.summaries import router as summaries_router
 from app.api.transcripts import router as transcripts_router
@@ -20,3 +21,4 @@ api_router.include_router(recordings_router)
 api_router.include_router(transcripts_router)
 api_router.include_router(summaries_router)
 api_router.include_router(explanations_router)
+api_router.include_router(messages_router)
