@@ -43,6 +43,7 @@ Availability, performance, security, privacy, accessibility, and model quality a
 | Speech recognition provider | The recording is kept; the patient sees "transcript unavailable" and can retry for 24 hours. |
 | Visit extraction model | The transcript remains; the visit summary shows Retry summary and no summary item or explanation appears, and explanation retry is unavailable because no summary is ready. |
 | Explanation model | The transcript and visit summary remain visible; the explanation shows "Writing your explanation" while pending or "Explanation unavailable" with Retry explanation when failed, and no unsupported or partial explanation text appears. |
+| Follow-up answer model | The explanation and earlier conversation remain; no question, reply, or citation is stored, the pending question stays with an inline retry, and no partial answer appears. |
 | Translation provider | The source-language explanation remains; the translation control shows unavailable. |
 | Audio provider | The text remains; the audio control shows unavailable and offers English audio when possible. |
 | Medicine reference | The transcript-only explanation remains; the medicine is marked unverified and cited only to the transcript segment. |
@@ -59,7 +60,7 @@ The maintenance window is Sunday 02:00 to 04:00 West Africa Time. The app shows 
 | NFR-017 | Transport encryption | TLS 1.3, TLS 1.2 minimum, HSTS enabled | All audio, photo, and text traffic |
 | NFR-018 | Data at rest | AES-256 encryption for audio, transcripts, and photos | Keys managed by the hosting provider |
 | NFR-019 | Secrets management | Secrets in the hosting secret store, rotation every 90 days, no secrets in the client | Model and speech keys |
-| NFR-020 | Input handling | File type and size checks, audio max 10 minutes and 25 MB, image max 10 MB, transcript and photo text treated as untrusted data and never as instructions | Prompt injection through a recording or photo is blocked |
+| NFR-020 | Input handling | File type and size checks, audio max 10 minutes and 25 MB, image max 10 MB, patient question, transcript, medicine reference, and photo text treated as untrusted data and never as instructions | Prompt injection through a question, recording, reference field, or photo is blocked |
 | NFR-021 | Session management | Consultation link expires at the end of the 14-day retention period or on deletion, no cross-session access | A shared device cannot reopen another session |
 | NFR-022 | Dependency and supply chain | Locked dependencies, SBOM per release, weekly vulnerability scan, no critical vulnerability at release | Includes model and speech clients |
 | NFR-023 | Audit logging | Consent, access, deletion, and admin actions logged with actor, action, target, and time, append-only, retained 90 days | Consent records are retained 12 months under NFR-038 |

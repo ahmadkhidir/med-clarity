@@ -899,7 +899,7 @@ erDiagram
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/message.schema.json",
   "title": "Message",
-  "description": "Sensitive health data: one patient question or agent reply in the consultation chat. Agent replies carry classification, reason, and nextStep so escalation and emergency cards remain available in conversation history; patient questions use null for all three.",
+  "description": "Sensitive health data: one patient question or agent reply in the consultation chat. Patient questions use kind question and null classification, reason, and nextStep. Agent replies map answerable to answer, out_of_scope to refusal, unclear to escalation, and emergency to emergency; every agent reply has a non-null reason, nextStep is null on an answer and non-null on refusal, escalation, and emergency replies, and emergency replies carry the configured emergency number in text and nextStep so cards remain available in conversation history.",
   "type": "object",
   "properties": {
     "id": {
@@ -927,7 +927,7 @@ erDiagram
         "escalation",
         "emergency"
       ],
-      "description": "Message type."
+      "description": "Message type: question on patient messages; answer, refusal, escalation, or emergency on agent replies, mapped one-to-one from classification."
     },
     "text": {
       "type": "string",
@@ -957,14 +957,14 @@ erDiagram
         "emergency",
         null
       ],
-      "description": "Agent reply classification; null on patient questions."
+      "description": "Agent reply classification: answerable maps to answer, out_of_scope to refusal, unclear to escalation, and emergency to emergency; null on patient questions."
     },
     "reason": {
       "type": [
         "string",
         "null"
       ],
-      "description": "Why the agent classified the reply this way, or null on patient questions.",
+      "description": "Non-null on every agent reply: why the agent classified the reply this way, or null on patient questions.",
       "maxLength": 1000
     },
     "nextStep": {
@@ -972,7 +972,7 @@ erDiagram
         "string",
         "null"
       ],
-      "description": "What the patient should do next, or null on patient questions.",
+      "description": "What the patient should do next: non-null on refusal, escalation, and emergency replies, null on answers and patient questions.",
       "maxLength": 1000
     },
     "createdAt": {
@@ -1004,7 +1004,7 @@ erDiagram
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://medclarity.example/schema/message-citation.schema.json",
   "title": "MessageCitation",
-  "description": "Sensitive health data: the transcript segment or reference field that supports one agent reply. Exactly one of segmentId and medicineReferenceId is set; referenceField is set only with medicineReferenceId.",
+  "description": "Sensitive health data: the transcript segment or reference field that supports one agent reply. Exactly one of segmentId and medicineReferenceId is set; referenceField is set only with medicineReferenceId. A transcript citation quotes a same-consultation segment verbatim at its start offset and never uses an unclear segment as confirmed support; a reference citation quotes one field of a MedicineReference uniquely matched to a medicine named in the visit and carries no timestamp; refusal, escalation, and emergency replies carry no citations except a dose-not-stated escalation, which cites the clear transcript segment it quotes.",
   "type": "object",
   "properties": {
     "id": {
@@ -1044,8 +1044,31 @@ erDiagram
     },
     "quote": {
       "type": "string",
-      "description": "Sensitive health data: quoted transcript text or reference field text.",
+      "description": "Sensitive health data: quoted transcript text or reference field text, always in its original language; a transcript quote equals the cited segment's stored text verbatim and a reference quote equals the cited field text verbatim.",
       "maxLength": 2000
+    },
+    "quoteTranslation": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Sensitive health data: translated quote in the reply's language when it differs from the quote language, otherwise null.",
+      "maxLength": 2000
+    },
+    "quoteLanguage": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "en-NG",
+        "pcm",
+        "ha",
+        "yo",
+        "ig",
+        null
+      ],
+      "description": "Language of the original transcript quote, or null when the quote is a reference field."
     },
     "createdAt": {
       "type": "string",
@@ -1059,7 +1082,7 @@ erDiagram
       ],
       "minimum": 0,
       "maximum": 600,
-      "description": "Sensitive health data: start offset of the quoted segment in seconds, or null for a reference field."
+      "description": "Sensitive health data: start offset of the quoted segment in seconds, equal to the cited TranscriptSegment startSeconds for a transcript citation, or null for a reference field."
     }
   },
   "required": [
@@ -1069,6 +1092,8 @@ erDiagram
     "medicineReferenceId",
     "referenceField",
     "quote",
+    "quoteTranslation",
+    "quoteLanguage",
     "createdAt",
     "quoteStartSeconds"
   ],
