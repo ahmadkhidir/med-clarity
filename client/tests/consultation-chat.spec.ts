@@ -192,6 +192,8 @@ interface ChatMockOptions {
   retrySummary?: () => Reply;
   explanation?: () => Reply;
   retryExplanation?: () => Reply;
+  conversation?: () => Reply;
+  askFollowUp?: () => Reply;
   deleteConsultation?: () => Reply;
   audio?: () => Reply;
 }
@@ -227,6 +229,11 @@ async function mockChatApi(page: Page, options: ChatMockOptions = {}) {
   const retryExplanationReply =
     options.retryExplanation ??
     sequence([json(202, consultation({ status: 'processing' }))]);
+  const conversationReply =
+    options.conversation ?? sequence([json(200, { messages: [] })]);
+  const askFollowUpReply =
+    options.askFollowUp ??
+    sequence([json(502, errorEnvelope('provider_unavailable', 'Provider failed.', true))]);
   const deleteReply =
     options.deleteConsultation ?? sequence([json(200, consultation({ status: 'deleted' }))]);
   const audioReply =
@@ -242,7 +249,7 @@ async function mockChatApi(page: Page, options: ChatMockOptions = {}) {
       'access-control-allow-origin': '*',
       'access-control-allow-methods': 'GET, POST, OPTIONS',
       'access-control-allow-headers':
-        'authorization, content-type, x-correlation-id, x-session-key, range',
+        'authorization, content-type, x-correlation-id, x-session-key, x-request-token, range',
       'access-control-expose-headers': 'content-type, content-range, accept-ranges',
     };
 
@@ -346,6 +353,20 @@ async function mockChatApi(page: Page, options: ChatMockOptions = {}) {
       request.method() === 'POST'
     ) {
       await fulfill(retryExplanationReply());
+      return;
+    }
+    if (
+      url.pathname === `/consultations/${CONSULTATION_ID}/conversation` &&
+      request.method() === 'GET'
+    ) {
+      await fulfill(conversationReply());
+      return;
+    }
+    if (
+      url.pathname === `/consultations/${CONSULTATION_ID}/messages` &&
+      request.method() === 'POST'
+    ) {
+      await fulfill(askFollowUpReply());
       return;
     }
     if (
@@ -1310,7 +1331,9 @@ test.describe('Consultation Chat grounded explanation states (FEAT-005, C-018, C
     await expect(page.getByText('The visit did not cover follow-up.')).toBeVisible();
     await expect(page.getByText('General medicine information')).toBeVisible();
     await expect(page.getByText('Take with food.')).toBeVisible();
-    await expect(page.getByRole('textbox')).toHaveCount(0);
+    await expect(
+      page.getByRole('textbox', { name: 'Ask a question about your visit' }),
+    ).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Transcript' })).toBeVisible();
     await expectNoHorizontalOverflow(page);
 
@@ -1461,7 +1484,9 @@ test.describe('Consultation Chat grounded explanation states (FEAT-005, C-018, C
       ),
     ).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Transcript' })).toBeVisible();
-    await expect(page.getByRole('textbox')).toHaveCount(0);
+    await expect(
+      page.getByRole('textbox', { name: 'Ask a question about your visit' }),
+    ).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
 

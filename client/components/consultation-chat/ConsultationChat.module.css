@@ -1,5 +1,9 @@
 /* Consultation Chat helpers built only from MedClarity tokens (NFR-034). */
 
+.mainWithComposer {
+  padding-bottom: calc(var(--mc-space-8) + var(--mc-space-7));
+}
+
 .processingPulse {
   animation: processingPulse var(--mc-motion-ambient-breathe-duration)
     var(--mc-motion-ambient-breathe-easing) infinite;
