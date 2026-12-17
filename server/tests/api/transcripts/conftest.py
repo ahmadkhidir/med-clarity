@@ -19,6 +19,7 @@ from transcript_helpers import NOW, FakeObjectStore, ScriptedSpeechRecognitionAd
 
 import app.models  # noqa: F401
 import app.models.transcription  # noqa: F401
+from app.adapters.audio_conversion import ConvertedAudio
 from app.core.auth import get_db_session
 from app.core.config import Settings
 from app.db.base import Base
@@ -175,6 +176,13 @@ def api_client(application: FastAPI) -> Iterator[TestClient]:
         yield client
 
 
+class IdentityAudioConverter:
+    """Offline converter double: keeps seeded bytes and MIME type unchanged."""
+
+    def convert(self, audio: bytes, *, mime_type: str) -> ConvertedAudio:
+        return ConvertedAudio(data=audio, mime_type=mime_type)
+
+
 @pytest.fixture()
 def worker(
     session_factory: sessionmaker[Session],
@@ -187,6 +195,7 @@ def worker(
         object_store=object_store,
         speech_recognition=speech_adapter,
         clock=clock,
+        audio_converter=IdentityAudioConverter(),
         policy=TranscriptionRetryPolicy(
             max_attempts=3,
             base_backoff_seconds=5.0,

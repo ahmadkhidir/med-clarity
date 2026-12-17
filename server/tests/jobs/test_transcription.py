@@ -22,6 +22,7 @@ from sqlalchemy.pool import StaticPool
 
 import app.models  # noqa: F401
 import app.models.transcription  # noqa: F401
+from app.adapters.audio_conversion import AudioConversionError, ConvertedAudio
 from app.adapters.object_store import Bucket, ObjectStoreError
 from app.adapters.speech_recognition import (
     NoUsableSpeech,
@@ -98,6 +99,7 @@ class FakeObjectStore:
 class ScriptedAdapter:
     results: list[object] = field(default_factory=list)
     requests: list[str] = field(default_factory=list)
+    audio_requests: list[tuple[bytes, str]] = field(default_factory=list)
     on_call: Callable[[], None] | None = None
 
     def transcribe(
@@ -108,6 +110,7 @@ class ScriptedAdapter:
         idempotency_key: str,
     ) -> SpeechRecognitionResult:
         self.requests.append(idempotency_key)
+        self.audio_requests.append((audio, mime_type))
         if self.on_call is not None:
             self.on_call()
         if not self.results:
@@ -127,6 +130,23 @@ class ScriptedAdapter:
             raise result
         assert isinstance(result, SpeechRecognitionResult)
         return result
+
+
+@dataclass
+class FakeAudioConverter:
+    """Offline converter double: identity by default, or fixed converted bytes."""
+
+    calls: list[tuple[bytes, str]] = field(default_factory=list)
+    converted: bytes | None = None
+    fail: bool = False
+
+    def convert(self, audio: bytes, *, mime_type: str) -> ConvertedAudio:
+        self.calls.append((audio, mime_type))
+        if self.fail:
+            raise AudioConversionError()
+        if self.converted is not None:
+            return ConvertedAudio(data=self.converted, mime_type="audio/wav")
+        return ConvertedAudio(data=audio, mime_type=mime_type)
 
 
 def _enable_sqlite_foreign_keys(engine: Engine) -> None:
@@ -178,6 +198,7 @@ def _seed_job(
     expires_at: datetime | None = None,
     consultation_status: str = "processing",
     recording_status: str = "accepted",
+    mime_type: str = "audio/webm",
 ) -> str:
     key = transcription_idempotency_key(recording_id)
     object_key = f"audio/{consultation_id}/{recording_id}"
@@ -215,7 +236,7 @@ def _seed_job(
                 consultation_id=consultation_id,
                 object_key=object_key,
                 duration_seconds=120,
-                mime_type="audio/webm",
+                mime_type=mime_type,
                 size_bytes=len(SECRET_AUDIO),
                 status=recording_status,
                 rejection_reason=None,
@@ -240,12 +261,14 @@ def _worker(
     adapter: ScriptedAdapter,
     clock: FixedClock,
     policy: TranscriptionRetryPolicy | None = None,
+    converter: FakeAudioConverter | None = None,
 ) -> TranscriptionWorker:
     return TranscriptionWorker(
         session_factory=session_factory,
         object_store=object_store,
         speech_recognition=adapter,
         clock=clock,
+        audio_converter=converter or FakeAudioConverter(),
         policy=policy
         or TranscriptionRetryPolicy(
             max_attempts=3, base_backoff_seconds=5.0, max_backoff_seconds=300.0
@@ -607,6 +630,66 @@ def test_backoff_exceeding_audio_retention_dead_letters_immediately(
         assert job is not None
         assert job.status == "dead_letter"
         assert job.attempts == 1
+
+
+def test_webm_recording_is_converted_to_wav_before_the_adapter_call(
+    session_factory: sessionmaker[Session],
+    object_store: FakeObjectStore,
+    clock: FixedClock,
+) -> None:
+    adapter = ScriptedAdapter()
+    converter = FakeAudioConverter(converted=b"converted-wav-bytes")
+    key = _seed_job(session_factory, object_store)
+    worker = _worker(session_factory, object_store, adapter, clock, converter=converter)
+
+    outcome = worker.run(key)
+
+    assert outcome.status == "completed"
+    assert outcome.outcome == "transcribed"
+    assert converter.calls == [(SECRET_AUDIO, "audio/webm")]
+    assert adapter.audio_requests == [(b"converted-wav-bytes", "audio/wav")]
+
+
+def test_wav_recording_passes_through_without_conversion(
+    session_factory: sessionmaker[Session],
+    object_store: FakeObjectStore,
+    clock: FixedClock,
+) -> None:
+    adapter = ScriptedAdapter()
+    converter = FakeAudioConverter(converted=b"converted-wav-bytes")
+    key = _seed_job(session_factory, object_store, mime_type="audio/wav")
+    worker = _worker(session_factory, object_store, adapter, clock, converter=converter)
+
+    outcome = worker.run(key)
+
+    assert outcome.status == "completed"
+    assert converter.calls == []
+    assert adapter.audio_requests == [(SECRET_AUDIO, "audio/wav")]
+
+
+def test_conversion_failure_never_calls_the_provider(
+    session_factory: sessionmaker[Session],
+    object_store: FakeObjectStore,
+    clock: FixedClock,
+) -> None:
+    adapter = ScriptedAdapter()
+    converter = FakeAudioConverter(fail=True)
+    key = _seed_job(session_factory, object_store)
+    worker = _worker(session_factory, object_store, adapter, clock, converter=converter)
+
+    outcome = worker.run(key)
+
+    assert outcome.status == "failed"
+    assert adapter.requests == []
+    assert adapter.audio_requests == []
+    with session_factory() as session:
+        job = session.scalar(select(TranscriptionJob))
+        assert job is not None
+        assert job.last_error_code == "unsupported_format"
+        consultation = session.get(Consultation, "consultation-1")
+        assert consultation is not None
+        assert consultation.status == "failed"
+        assert session.scalar(select(TranscriptSegment)) is None
 
 
 def test_object_store_missing_audio_is_non_retryable_dead_letter_without_provider_call(

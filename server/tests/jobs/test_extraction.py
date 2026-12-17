@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.models  # noqa: F401
+from app.adapters.audio_conversion import ConvertedAudio
 from app.adapters.language_model import (
     LanguageModelError,
     LanguageModelMalformedOutput,
@@ -106,6 +107,13 @@ class FakeObjectStore:
 
     def delete(self, bucket: Bucket, key: str) -> None:
         self.objects.pop((bucket, key), None)
+
+
+class IdentityAudioConverter:
+    """Offline converter double: keeps seeded bytes and MIME type unchanged."""
+
+    def convert(self, audio: bytes, *, mime_type: str) -> ConvertedAudio:
+        return ConvertedAudio(data=audio, mime_type=mime_type)
 
 
 @dataclass
@@ -331,6 +339,7 @@ def test_transcription_completion_enqueues_extraction_and_workers_are_isolated(
         object_store=object_store,
         speech_recognition=speech,
         clock=clock,
+        audio_converter=IdentityAudioConverter(),
     )
     completed = transcription_worker.run(transcription_key)
     assert completed.status == "completed"

@@ -24,6 +24,12 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import Engine, Select, and_, delete, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.adapters.audio_conversion import (
+    AudioConversionError,
+    AudioConverter,
+    FfmpegAudioConverter,
+    prepare_audio_for_speech_recognition,
+)
 from app.adapters.object_store import Bucket, ObjectStore, ObjectStoreError, S3ObjectStore
 from app.adapters.speech_recognition import (
     NoUsableSpeech,
@@ -175,10 +181,14 @@ class TranscriptionWorker:
         clock: Clock,
         policy: TranscriptionRetryPolicy | None = None,
         lease_timeout: timedelta = timedelta(minutes=5),
+        audio_converter: AudioConverter | None = None,
     ) -> None:
         self._session_factory = session_factory
         self._object_store = object_store
         self._speech_recognition = speech_recognition
+        # The job guarantees FEAT-003 conversion (webm/mp4 to wav) before the adapter
+        # call; production wiring can rely on the ffmpeg default, tests inject a fake.
+        self._audio_converter: AudioConverter = audio_converter or FfmpegAudioConverter()
         self._clock = clock
         self._policy = policy or TranscriptionRetryPolicy()
         self._lease_timeout = lease_timeout
@@ -373,9 +383,18 @@ class TranscriptionWorker:
             return self._finalize_failure(claim, "object_store_error", now)
 
         try:
-            result = self._speech_recognition.transcribe(
+            prepared_audio = prepare_audio_for_speech_recognition(
                 audio,
                 mime_type=claim.mime_type,
+                converter=self._audio_converter,
+            )
+        except AudioConversionError as exc:
+            return self._finalize_failure(claim, exc.code, now)
+
+        try:
+            result = self._speech_recognition.transcribe(
+                prepared_audio.data,
+                mime_type=prepared_audio.mime_type,
                 idempotency_key=claim.idempotency_key,
             )
         except NoUsableSpeech:
@@ -666,6 +685,7 @@ def build_worker_from_settings(
         object_store=S3ObjectStore.from_settings(resolved),
         speech_recognition=build_speech_recognition_adapter(resolved),
         clock=SystemClock(),
+        audio_converter=FfmpegAudioConverter(),
         policy=TranscriptionRetryPolicy(
             max_attempts=resolved.transcription_max_attempts,
             base_backoff_seconds=resolved.transcription_backoff_base_seconds,
