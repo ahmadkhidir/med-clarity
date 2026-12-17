@@ -1,7 +1,17 @@
 """Pinned speech-recognition provider adapter boundary (FEAT-003, NFR-019, NFR-020, NFR-024).
 
-The adapter owns provider configuration, request encoding, timeouts, and provider-response
-mapping. Provider response types, credentials, and error bodies stay inside this module; the
+Production wire shape: Muse Ember 1.1 through the OpenAI-compatible Responses API (the C-015
+client wire shape is unchanged; this module is provider-facing only). Audio is sent as a
+base64 input_audio part (wav or mp3) with fixed transcription instructions kept separate
+from the audio, and the reply is one JSON object of segments. The Go gateway rejects the
+python-urllib default User-Agent (Cloudflare 403/1010), so every request carries an
+explicit MedClarity User-Agent. Reasoning output can exhaust small max_output_tokens
+budgets, so the sent budget is floored above the configured value.
+
+Provider speaker labels are normalized to clinician/patient here (anything unattributable
+becomes unclear) and timestamps/confidence are clamped into the TranscriptSegment bounds
+the transcription service validates, because all three are model estimates (FEAT-003, C-015).
+Provider response types, credentials, and error bodies stay inside this module; the
 transcription service sees only normalized segment records and fixed safe error classes.
 
 Tests inject deterministic offline fakes and never call a live provider.
@@ -9,19 +19,33 @@ Tests inject deterministic offline fakes and never call a live provider.
 
 from __future__ import annotations
 
+import base64
 import json
+import math
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, NoReturn, Protocol
-from uuid import uuid4
 
 from pydantic import SecretStr
 
 from app.core.config import Settings
 
 _UNPINNED_VALUES = frozenset({"", "latest", "current", "default", "auto", "*"})
+USER_AGENT = "MedClarity-Server/1.0"
+_MIN_MAX_OUTPUT_TOKENS = 8192
+_MAX_SEGMENT_SECONDS = 600.0
+_AUDIO_FORMATS = {
+    "audio/wav": "wav",
+    "audio/x-wav": "wav",
+    "audio/mpeg": "mp3",
+    "audio/mp3": "mp3",
+}
+_CLINICIAN_LABELS = frozenset(
+    {"clinician", "doctor", "nurse", "provider", "health worker", "health_worker", "healthworker"}
+)
+_PATIENT_LABELS = frozenset({"patient"})
 
 
 class SpeechRecognitionConfigurationError(RuntimeError):
@@ -78,6 +102,18 @@ class NoUsableSpeech(SpeechRecognitionError):
         super().__init__("no_speech")
 
 
+class SpeechRecognitionUnsupportedFormat(SpeechRecognitionError):
+    """Recording format cannot be sent as a wav/mp3 input_audio part (FEAT-003).
+
+    The Responses API accepts wav/mp3 audio parts only, so a recording in another accepted
+    upload format (webm/mp4) fails here with a fixed safe code instead of being mislabeled
+    or sent to the provider. Conversion to wav/mp3 before the call is a separate step.
+    """
+
+    def __init__(self) -> None:
+        super().__init__("unsupported_format")
+
+
 @dataclass(frozen=True)
 class RecognizedSegment:
     """One raw provider segment before contract normalization and validation."""
@@ -122,6 +158,7 @@ class SpeechRecognitionConfig:
     language: str
     temperature: float
     timeout_seconds: float
+    max_output_tokens: int = 16384
 
     @classmethod
     def from_settings(cls, settings: Settings) -> SpeechRecognitionConfig:
@@ -151,6 +188,7 @@ class SpeechRecognitionConfig:
             language=language,
             temperature=settings.speech_recognition_temperature,
             timeout_seconds=settings.speech_recognition_timeout_seconds,
+            max_output_tokens=settings.speech_recognition_max_output_tokens,
         )
 
 
@@ -170,33 +208,39 @@ def _required_pinned(value: str | None, label: str) -> str:
     return resolved
 
 
-class _MultipartBody:
-    """Minimal multipart/form-data encoder for the provider request (stdlib only)."""
+def _transcription_instructions(language: str) -> str:
+    """Return the fixed transcription instructions (FEAT-003), separate from the audio."""
+    return (
+        "You transcribe a medical consultation recording into speaker-labelled segments. "
+        f"Transcribe the speech exactly as heard; the expected language is {language}, and "
+        "Nigerian English or English Pidgin may be used. Return one JSON object only: "
+        '{"segments": [{"speaker": "clinician" or "patient", "startSeconds": number, '
+        '"endSeconds": number, "text": string, "confidence": number between 0 and 1, '
+        '"overlap": boolean}]}. '
+        "Each segment is one speaker turn. Speaker is the clinician or the patient; set "
+        "overlap true when speakers talk over each other. Start and end seconds and "
+        "confidence are your estimates. Keep the raw words exactly as heard: never correct, "
+        "fill in, or drop words. If there is no usable speech, return "
+        '{"segments": []}.'
+    )
 
-    def __init__(self) -> None:
-        self.boundary = f"medclarity-asr-{uuid4().hex}"
-        self._parts: list[bytes] = []
 
-    def add_field(self, name: str, value: str) -> None:
-        self._parts.append(
-            (
-                f"--{self.boundary}\r\n"
-                f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
-                f"{value}\r\n"
-            ).encode()
-        )
+def _audio_format(mime_type: str) -> str:
+    """Map an accepted recording MIME type to a Responses input_audio format."""
+    audio_format = _AUDIO_FORMATS.get(mime_type.strip().casefold())
+    if audio_format is None:
+        raise SpeechRecognitionUnsupportedFormat()
+    return audio_format
 
-    def add_file(self, name: str, filename: str, content_type: str, data: bytes) -> None:
-        header = (
-            f"--{self.boundary}\r\n"
-            f'Content-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
-            f"Content-Type: {content_type}\r\n\r\n"
-        ).encode()
-        self._parts.append(header + data + b"\r\n")
 
-    def finish(self) -> tuple[bytes, str]:
-        self._parts.append(f"--{self.boundary}--\r\n".encode("ascii"))
-        return b"".join(self._parts), f"multipart/form-data; boundary={self.boundary}"
+def _normalize_speaker(raw_speaker: str) -> str:
+    """Normalize a provider speaker label to clinician/patient/unclear (FEAT-003)."""
+    label = raw_speaker.strip().casefold()
+    if label in _CLINICIAN_LABELS:
+        return "clinician"
+    if label in _PATIENT_LABELS:
+        return "patient"
+    return "unclear"
 
 
 Opener = Callable[..., Any]
@@ -205,7 +249,10 @@ Opener = Callable[..., Any]
 def _number(value: object) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise SpeechRecognitionMalformedOutput()
-    return float(value)
+    number = float(value)
+    if not math.isfinite(number):
+        raise SpeechRecognitionMalformedOutput()
+    return number
 
 
 def _string(value: object) -> str:
@@ -222,18 +269,87 @@ def _field(item: dict[str, object], camel: str, snake: str) -> object:
     raise SpeechRecognitionMalformedOutput()
 
 
+def _clamp(value: float, lowest: float, highest: float) -> float:
+    return min(max(value, lowest), highest)
+
+
+def _structured_object(payload: dict[str, object]) -> dict[str, object]:
+    """Unwrap a Responses payload to the structured segments object or a safe error."""
+    if payload.get("refused") is True or payload.get("status") == "refused":
+        raise SpeechRecognitionRefusal()
+    if payload.get("status") == "incomplete":
+        raise SpeechRecognitionMalformedOutput()
+    if payload.get("status") == "failed" or isinstance(payload.get("error"), dict):
+        raise SpeechRecognitionProviderUnavailable()
+
+    if "output" in payload:
+        output = payload["output"]
+        if isinstance(output, list):
+            for item in output:
+                if not isinstance(item, dict):
+                    continue
+                content = item.get("content")
+                if not isinstance(content, list):
+                    continue
+                for part in content:
+                    if not isinstance(part, dict):
+                        continue
+                    if part.get("type") == "refusal":
+                        raise SpeechRecognitionRefusal()
+                    if part.get("type") == "output_text":
+                        text = part.get("text")
+                        if not isinstance(text, str):
+                            raise SpeechRecognitionMalformedOutput()
+                        try:
+                            parsed: object = json.loads(text)
+                        except json.JSONDecodeError:
+                            raise SpeechRecognitionMalformedOutput() from None
+                        if not isinstance(parsed, dict):
+                            raise SpeechRecognitionMalformedOutput()
+                        return {str(key): value for key, value in parsed.items()}
+            raise SpeechRecognitionMalformedOutput()
+        if isinstance(output, str):
+            try:
+                parsed_output: object = json.loads(output)
+            except json.JSONDecodeError:
+                raise SpeechRecognitionMalformedOutput() from None
+            if not isinstance(parsed_output, dict):
+                raise SpeechRecognitionMalformedOutput()
+            return {str(key): value for key, value in parsed_output.items()}
+        if isinstance(output, dict):
+            return {str(key): value for key, value in output.items()}
+        raise SpeechRecognitionMalformedOutput()
+
+    if "content" in payload:
+        content_value = payload["content"]
+        if isinstance(content_value, str):
+            try:
+                parsed_content: object = json.loads(content_value)
+            except json.JSONDecodeError:
+                raise SpeechRecognitionMalformedOutput() from None
+            if not isinstance(parsed_content, dict):
+                raise SpeechRecognitionMalformedOutput()
+            return {str(key): value for key, value in parsed_content.items()}
+        if isinstance(content_value, dict):
+            return {str(key): value for key, value in content_value.items()}
+        raise SpeechRecognitionMalformedOutput()
+
+    if "segments" in payload or payload.get("no_speech") is True or payload.get("noSpeech") is True:
+        return {str(key): value for key, value in payload.items()}
+    raise SpeechRecognitionMalformedOutput()
+
+
 def _parse_provider_payload(raw: bytes) -> SpeechRecognitionResult:
     try:
-        payload = json.loads(raw.decode("utf-8"))
+        payload: object = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise SpeechRecognitionMalformedOutput() from None
     if not isinstance(payload, dict):
         raise SpeechRecognitionMalformedOutput()
-    if payload.get("refused") is True or payload.get("status") == "refused":
-        raise SpeechRecognitionRefusal()
-    if payload.get("no_speech") is True or payload.get("noSpeech") is True:
+    structured = _structured_object({str(key): value for key, value in payload.items()})
+    if structured.get("no_speech") is True or structured.get("noSpeech") is True:
         raise NoUsableSpeech()
-    raw_segments = payload.get("segments")
+    raw_segments = structured.get("segments")
     if not isinstance(raw_segments, list):
         raise SpeechRecognitionMalformedOutput()
 
@@ -241,20 +357,25 @@ def _parse_provider_payload(raw: bytes) -> SpeechRecognitionResult:
     for item in raw_segments:
         if not isinstance(item, dict):
             raise SpeechRecognitionMalformedOutput()
-        speaker = _string(_field(item, "speaker", "speaker"))
-        start_seconds = _number(_field(item, "startSeconds", "start_seconds"))
-        end_seconds = _number(_field(item, "endSeconds", "end_seconds"))
-        text = _string(_field(item, "text", "text"))
-        confidence = _number(_field(item, "confidence", "confidence"))
-        overlap_raw = item.get("overlap", item.get("overlapping", False))
+        entry = {str(key): value for key, value in item.items()}
+        start_seconds = _clamp(
+            _number(_field(entry, "startSeconds", "start_seconds")), 0.0, _MAX_SEGMENT_SECONDS
+        )
+        end_seconds = _clamp(
+            _number(_field(entry, "endSeconds", "end_seconds")), 0.0, _MAX_SEGMENT_SECONDS
+        )
+        if end_seconds < start_seconds:
+            end_seconds = start_seconds
+        confidence = _clamp(_number(_field(entry, "confidence", "confidence")), 0.0, 1.0)
+        overlap_raw = entry.get("overlap", entry.get("overlapping", False))
         if not isinstance(overlap_raw, bool):
             raise SpeechRecognitionMalformedOutput()
         segments.append(
             RecognizedSegment(
-                speaker=speaker,
+                speaker=_normalize_speaker(_string(_field(entry, "speaker", "speaker"))),
                 start_seconds=start_seconds,
                 end_seconds=end_seconds,
-                text=text,
+                text=_string(_field(entry, "text", "text")),
                 confidence=confidence,
                 overlap=overlap_raw,
             )
@@ -265,7 +386,7 @@ def _parse_provider_payload(raw: bytes) -> SpeechRecognitionResult:
 
 
 class HttpSpeechRecognitionAdapter:
-    """Pinned HTTP provider adapter using only the Python standard library."""
+    """Pinned Muse Responses adapter using only the Python standard library."""
 
     def __init__(
         self,
@@ -283,23 +404,36 @@ class HttpSpeechRecognitionAdapter:
         mime_type: str,
         idempotency_key: str,
     ) -> urllib.request.Request:
-        body = _MultipartBody()
-        body.add_field("provider", self._config.provider)
-        body.add_field("model_id", self._config.model_id)
-        body.add_field("model_version", self._config.model_version)
-        body.add_field("language", self._config.language)
-        body.add_field("temperature", f"{self._config.temperature:g}")
-        body.add_field("idempotency_key", idempotency_key)
-        body.add_file("audio", "audio", mime_type, audio)
-        encoded, content_type = body.finish()
+        body = {
+            "model": self._config.model_id,
+            "instructions": _transcription_instructions(self._config.language),
+            "input": [
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "input_audio",
+                            "audio": base64.b64encode(audio).decode("ascii"),
+                            "format": _audio_format(mime_type),
+                        }
+                    ],
+                }
+            ],
+            "temperature": self._config.temperature,
+            "max_output_tokens": max(self._config.max_output_tokens, _MIN_MAX_OUTPUT_TOKENS),
+            "text": {"format": {"type": "json_object"}},
+        }
+        encoded = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         return urllib.request.Request(
             self._config.endpoint,
             data=encoded,
             method="POST",
             headers={
                 "Authorization": f"Bearer {self._config.api_key.get_secret_value()}",
-                "Content-Type": content_type,
+                "Content-Type": "application/json",
                 "Accept": "application/json",
+                "User-Agent": USER_AGENT,
+                "Idempotency-Key": idempotency_key,
             },
         )
 

@@ -34,7 +34,7 @@ def _settings(**overrides: object) -> Settings:
         "language_model_id": "llm-fixture-v1",
         "language_model_version": "2026-12-01",
         "language_model_api_key": SecretStr(SECRET_KEY),
-        "language_model_endpoint": "https://llm.example.invalid/v1/generate",
+        "language_model_endpoint": "https://llm.example.invalid/v1/responses",
         "language_model_temperature": 0.0,
         "language_model_top_p": 0.95,
         "language_model_max_output_tokens": 1024,
@@ -53,6 +53,21 @@ def _request() -> LanguageModelRequest:
         data={"transcript": [{"segmentId": "seg-1", "text": SECRET_TRANSCRIPT}]},
         idempotency_key="visit-extraction:c-1",
     )
+
+
+def _responses_payload(text: str) -> bytes:
+    payload = {
+        "id": "resp_fixture",
+        "status": "completed",
+        "output": [
+            {"type": "reasoning", "summary": []},
+            {
+                "type": "message",
+                "content": [{"type": "output_text", "text": text}],
+            },
+        ],
+    }
+    return json.dumps(payload).encode()
 
 
 @dataclass
@@ -87,6 +102,12 @@ class FakeOpener:
         return self.response
 
 
+def _adapter(opener: FakeOpener) -> HttpLanguageModelAdapter:
+    return HttpLanguageModelAdapter(
+        LanguageModelConfig.from_settings(_settings()), opener=opener
+    )
+
+
 def test_config_requires_pinned_provider_model_version_endpoint_and_secret() -> None:
     config = LanguageModelConfig.from_settings(_settings())
     assert config.provider == "synthetic-llm"
@@ -115,61 +136,82 @@ def test_config_requires_pinned_provider_model_version_endpoint_and_secret() -> 
     assert isinstance(adapter, HttpLanguageModelAdapter)
 
 
-def test_request_sends_pinned_model_decoding_schema_and_separates_untrusted_data() -> None:
-    response = FakeResponse(
-        body=json.dumps({"output": {"items": [], "schemaVersion": "visit-extraction-v1"}}).encode()
-    )
+def test_request_sends_responses_instructions_and_separate_untrusted_data() -> None:
+    output_text = json.dumps({"items": [], "schemaVersion": "visit-extraction-v1"})
+    response = FakeResponse(body=_responses_payload(output_text))
     opener = FakeOpener(response=response)
-    adapter = HttpLanguageModelAdapter(
-        LanguageModelConfig.from_settings(_settings()), opener=opener
-    )
 
-    result = adapter.generate(_request())
+    result = _adapter(opener).generate(_request())
 
     assert result == {"items": [], "schemaVersion": "visit-extraction-v1"}
     assert response.closed is True
     assert opener.timeouts == [7.5]
     request = opener.requests[0]
-    assert request.full_url == "https://llm.example.invalid/v1/generate"  # type: ignore[attr-defined]
+    assert request.full_url == "https://llm.example.invalid/v1/responses"  # type: ignore[attr-defined]
     headers = {key.lower(): value for key, value in request.headers.items()}  # type: ignore[attr-defined]
     assert headers["authorization"] == f"Bearer {SECRET_KEY}"
     assert headers["content-type"] == "application/json"
+    assert headers["user-agent"] == "MedClarity-Server/1.0"
+    assert not headers["user-agent"].lower().startswith("python-urllib")
+    assert headers["idempotency-key"] == "visit-extraction:c-1"
+
     body = json.loads(request.data.decode("utf-8"))  # type: ignore[attr-defined]
-    assert body["provider"] == "synthetic-llm"
-    assert body["model_id"] == "llm-fixture-v1"
-    assert body["model_version"] == "2026-12-01"
+    assert body["model"] == "llm-fixture-v1"
+    assert body["instructions"] == "Fixed system instructions."
     assert body["temperature"] == 0.0
     assert body["top_p"] == 0.95
-    assert body["max_output_tokens"] == 1024
-    assert body["prompt_version"] == "visit-extraction-prompt-v1"
-    assert body["schema_version"] == "visit-extraction-v1"
-    assert body["system_prompt"] == "Fixed system instructions."
-    assert body["data"]["transcript"][0]["text"] == SECRET_TRANSCRIPT
-    assert "Fixed system instructions." not in json.dumps(body["data"])
+    # Reasoning output can exhaust small budgets, so the sent budget is floored (1024 -> 8192).
+    assert body["max_output_tokens"] == 8192
+    assert body["text"] == {"format": {"type": "json_object"}}
+    content = body["input"][0]["content"]
+    assert len(content) == 1
+    assert content[0]["type"] == "input_text"
+    data = json.loads(content[0]["text"])
+    assert data == {"transcript": [{"segmentId": "seg-1", "text": SECRET_TRANSCRIPT}]}
+    assert "Fixed system instructions." not in content[0]["text"]
 
 
-def test_provider_output_string_or_direct_items_are_parsed_and_refusal_maps() -> None:
-    content_adapter = HttpLanguageModelAdapter(
-        LanguageModelConfig.from_settings(_settings()),
-        opener=FakeOpener(
+def test_provider_output_variants_are_parsed_and_refusal_maps() -> None:
+    legacy_output = _adapter(
+        FakeOpener(
+            response=FakeResponse(
+                body=json.dumps({"output": {"items": [], "schemaVersion": "v"}}).encode()
+            )
+        )
+    )
+    assert legacy_output.generate(_request()) == {"items": [], "schemaVersion": "v"}
+
+    content_adapter = _adapter(
+        FakeOpener(
             response=FakeResponse(body=json.dumps({"content": '{"items": []}'}).encode())
-        ),
+        )
     )
     assert content_adapter.generate(_request()) == {"items": []}
 
-    direct_adapter = HttpLanguageModelAdapter(
-        LanguageModelConfig.from_settings(_settings()),
-        opener=FakeOpener(
+    direct_adapter = _adapter(
+        FakeOpener(
             response=FakeResponse(body=json.dumps({"items": [], "schemaVersion": "v"}).encode())
-        ),
+        )
     )
     assert direct_adapter.generate(_request()) == {"items": [], "schemaVersion": "v"}
 
-    for payload in ({"refused": True}, {"status": "refused"}):
-        refusal_adapter = HttpLanguageModelAdapter(
-            LanguageModelConfig.from_settings(_settings()),
-            opener=FakeOpener(response=FakeResponse(body=json.dumps(payload).encode())),
-        )
+    refused_bodies = [
+        json.dumps({"refused": True}).encode(),
+        json.dumps({"status": "refused"}).encode(),
+        json.dumps(
+            {
+                "status": "completed",
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [{"type": "refusal", "refusal": "cannot answer"}],
+                    }
+                ],
+            }
+        ).encode(),
+    ]
+    for body in refused_bodies:
+        refusal_adapter = _adapter(FakeOpener(response=FakeResponse(body=body)))
         with pytest.raises(LanguageModelRefusal):
             refusal_adapter.generate(_request())
 
@@ -177,10 +219,7 @@ def test_provider_output_string_or_direct_items_are_parsed_and_refusal_maps() ->
         error = urllib.error.HTTPError(
             "https://llm.example.invalid", status, "error", {}, None  # type: ignore[arg-type]
         )
-        adapter = HttpLanguageModelAdapter(
-            LanguageModelConfig.from_settings(_settings()),
-            opener=FakeOpener(error=error),
-        )
+        adapter = _adapter(FakeOpener(error=error))
         with pytest.raises(LanguageModelRefusal):
             adapter.generate(_request())
 
@@ -198,10 +237,7 @@ def test_provider_output_string_or_direct_items_are_parsed_and_refusal_maps() ->
 def test_http_statuses_map_to_settled_error_kinds(
     status: int, expected: type[Exception]
 ) -> None:
-    adapter = HttpLanguageModelAdapter(
-        LanguageModelConfig.from_settings(_settings()),
-        opener=FakeOpener(response=FakeResponse(body=b"{}", status=status)),
-    )
+    adapter = _adapter(FakeOpener(response=FakeResponse(body=b"{}", status=status)))
     with pytest.raises(expected):
         adapter.generate(_request())
 
@@ -215,14 +251,21 @@ def test_http_statuses_map_to_settled_error_kinds(
         b'{"output": "not-json"}',
         b'{"output": []}',
         b'{"output": "[]"}',
+        _responses_payload("not-json"),
+        _responses_payload("[]"),
+        json.dumps({"status": "incomplete", "output": []}).encode(),
     ],
 )
 def test_malformed_provider_output_maps_to_malformed_output(body: bytes) -> None:
-    adapter = HttpLanguageModelAdapter(
-        LanguageModelConfig.from_settings(_settings()),
-        opener=FakeOpener(response=FakeResponse(body=body)),
-    )
+    adapter = _adapter(FakeOpener(response=FakeResponse(body=body)))
     with pytest.raises(LanguageModelMalformedOutput):
+        adapter.generate(_request())
+
+
+def test_failed_status_maps_to_provider_unavailable() -> None:
+    body = json.dumps({"status": "failed", "error": {"code": "internal"}}).encode()
+    adapter = _adapter(FakeOpener(response=FakeResponse(body=body)))
+    with pytest.raises(LanguageModelProviderUnavailable):
         adapter.generate(_request())
 
 
