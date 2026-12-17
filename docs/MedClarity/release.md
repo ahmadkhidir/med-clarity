@@ -8,6 +8,9 @@
 | Deployment model | Rolling replacement of the single production deployment, with flags controlling exposure |
 | Release owner | Product lead |
 | Change approval | Product lead and Clinical reviewer for every release; Privacy lead for consent, retention, or data changes |
+| Pinned speech recognition, language, and photo model | Muse Ember 1.1 via the OpenAI-compatible Responses API |
+| Pinned speech synthesis | Separate provider, pinned in the release manifest at the evaluated version |
+| Production-grade condition | The Muse Ember pin counts as production-grade only after the NFR-024 bar is recorded on Nigerian English and English-Pidgin recordings in [nfr](nfr.md) |
 
 ## Environments & Promotion
 
@@ -69,6 +72,7 @@ Follow-up: remove `consultation_history` and `settings_preferences` at test clos
 
 - [ ] Every P0 feature passes its acceptance criteria in [features](features.md).
 - [ ] The NFR-024 to NFR-031 model bars and the NFR-026 grounding audit are recorded by the evaluation harness in [architecture](architecture.md).
+- [ ] The pinned Muse Ember 1.1 provider above matches the release manifest and [architecture](architecture.md), and the NFR-024 production-grade condition is recorded.
 - [ ] Security review and dependency scan are clean per [nfr](nfr.md).
 - [ ] Consent protocol, DPIA, and ethics review are approved per [nfr](nfr.md) and [risk-log](risk-log.md).
 - [ ] Deletion jobs and retention periods are verified per [nfr](nfr.md).

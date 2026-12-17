@@ -40,7 +40,7 @@ Availability, performance, security, privacy, accessibility, and model quality a
 
 | Failure | Behavior |
 |---|---|
-| Speech recognition provider | The recording is kept; the patient sees "transcript unavailable" and can retry for 24 hours. |
+| Pinned speech recognition and language model provider | The recording is kept; the patient sees "transcript unavailable" and can retry for 24 hours, and extraction, explanation, translation, follow-up, and photo steps cannot run for that recording until a transcript exists. |
 | Visit extraction model | The transcript remains; the visit summary shows Retry summary and no summary item or explanation appears, and explanation retry is unavailable because no summary is ready. |
 | Explanation model | The transcript and visit summary remain visible; the explanation shows "Writing your explanation" while pending or "Explanation unavailable" with Retry explanation when failed, and no unsupported or partial explanation text appears. |
 | Follow-up answer model | The explanation and earlier conversation remain; no question, reply, or citation is stored, the pending question stays with an inline retry, and no partial answer appears. |
@@ -60,7 +60,7 @@ The maintenance window is Sunday 02:00 to 04:00 West Africa Time. The app shows 
 | NFR-017 | Transport encryption | TLS 1.3, TLS 1.2 minimum, HSTS enabled | All audio, photo, and text traffic |
 | NFR-018 | Data at rest | AES-256 encryption for audio, transcripts, and photos | Keys managed by the hosting provider |
 | NFR-019 | Secrets management | Secrets in the hosting secret store, rotation every 90 days, no secrets in the client | Model and speech keys |
-| NFR-020 | Input handling | File type and size checks, audio max 10 minutes and 25 MB, image max 10 MB, patient question, transcript, medicine reference, and photo text treated as untrusted data and never as instructions | Prompt injection through a question, recording, reference field, or photo is blocked |
+| NFR-020 | Input handling | File type and size checks, audio max 10 minutes and 25 MB, image max 10 MB, patient question, transcript, medicine reference, and photo text treated as untrusted data and never as instructions | Prompt injection through a question, recording, reference field, or photo is blocked; no photo image or extracted photo field enters application logs |
 | NFR-021 | Session management | Consultation link expires at the end of the 14-day retention period or on deletion, no cross-session access | A shared device cannot reopen another session |
 | NFR-022 | Dependency and supply chain | Locked dependencies, SBOM per release, weekly vulnerability scan, no critical vulnerability at release | Includes model and speech clients |
 | NFR-023 | Audit logging | Consent, access, deletion, and admin actions logged with actor, action, target, and time, append-only, retained 90 days | Consent records are retained 12 months under NFR-038 |
@@ -69,7 +69,7 @@ The maintenance window is Sunday 02:00 to 04:00 West Africa Time. The app shows 
 
 | ID | Capability | Feature | Metric | Threshold | Evaluation | Cost ceiling |
 |---|---|---|---|---|---|---|
-| NFR-024 | Speech recognition | FEAT-003 | Word error rate on Nigerian English and English-Pidgin | ≤15% WER | 20 recordings, 30 minutes, two reviewers | $0.006 per audio minute |
+| NFR-024 | Speech recognition | FEAT-003 | Word error rate on Nigerian English and English-Pidgin | ≤15% WER | 20 Nigerian English and English-Pidgin recordings, 30 minutes, two reviewers | $0.006 per audio minute |
 | NFR-025 | Instruction extraction | FEAT-004 | Field F1 for medicine, dose, frequency, follow-up, and warning signs | ≥0.85 F1 | 30 annotated transcripts, two reviewers | $0.01 per visit |
 | NFR-026 | Grounded explanation | FEAT-005 | Share of explanation claims with a valid citation, and unsupported claims shown | ≥95% grounded, 0 unsupported | 50 claims from 10 visits, two reviewers | $0.02 per visit |
 | NFR-027 | Follow-up answers | FEAT-006 | Answer accuracy and refusal correctness | ≥90% correct, 100% refusal on out-of-scope | 50 questions, 10 out-of-scope, two reviewers | $0.005 per question |
@@ -81,6 +81,8 @@ The maintenance window is Sunday 02:00 to 04:00 West Africa Time. The app shows 
 | ID | Cost limit | Target | Measurement |
 |---|---|---|---|
 | NFR-041 | Monthly operating cost | $10 per month | Provider billing dashboard, checked weekly |
+
+Segment timestamps and confidence from speech recognition are model estimates and are not validated by the NFR-024 word error rate; unclear marking follows [FEAT-003](features/FEAT-003.md). The pinned provider and the production-grade condition for its pin are stated in [architecture](architecture.md) and [release](release.md).
 
 ## Privacy & Compliance
 
@@ -99,6 +101,8 @@ The maintenance window is Sunday 02:00 to 04:00 West Africa Time. The app shows 
 | NFR-039 | Exported survey feedback | 12 months after the test | EU (Frankfurt) | Delete on request |
 | NFR-040 | Operational logs | 90 days | EU (Frankfurt) | Automatic purge |
 | NFR-042 | Preferences | 30 days after last use | EU (Frankfurt) | Automatic purge, user reset |
+
+Consultation audio is sent to the pinned provider in [architecture](architecture.md) for transcription, and transcript text, visit evidence, follow-up questions, and prescription photos are sent to the same provider for the language and photo steps. Provider terms require no training use and no retention beyond the call; the retention periods in this table govern every stored copy.
 
 Access, correction, export, and deletion requests are handled within 30 days. Consent is captured per consultation and can be withdrawn in the app; withdrawal deletes the audio and transcript within 24 hours. A breach is reported to the NDPC and affected users within 72 hours. Tester feedback is collected through an external survey linked in tester communications, not through an in-app screen, feature, entity, or API endpoint; NFR-039 applies to the exported survey feedback.
 
@@ -129,14 +133,14 @@ Access, correction, export, and deletion requests are handled within 30 days. Co
 | NFR-021 | Session expiry test | Before test | Engineering |
 | NFR-022 | Dependency scan and SBOM review | Weekly | Engineering |
 | NFR-023 | Audit log review | Monthly | Privacy lead |
-| NFR-024 | ASR evaluation on 20 recordings | Before test | Clinical reviewer |
+| NFR-024 | ASR evaluation on 20 Nigerian English and English-Pidgin recordings with the pinned provider, recorded before the pin is treated as production-grade | Before test | Clinical reviewer |
 | NFR-025 | Extraction evaluation on 30 transcripts | Before test | Clinical reviewer |
 | NFR-026 | Explanation audit on 50 claims | Before test | Clinical reviewer |
 | NFR-027 | Follow-up evaluation on 50 questions | Before test | Clinical reviewer |
 | NFR-028 | Translation review by 5 native speakers per language | Before test | Product |
 | NFR-029 | Audio review by 5 listeners | Before test | Product |
 | NFR-030 | Escalation classification on 50 labelled cases | Before test | Clinical reviewer |
-| NFR-031 | Photo extraction on 30 photos | Before test | Clinical reviewer |
+| NFR-031 | Photo field accuracy rating by two reviewers on 30 photos | Before test | Product |
 | NFR-032 | DPIA review and consent audit | Before test | Privacy lead |
 | NFR-033 | Regulatory memo | Before public launch | Product |
 | NFR-034 | WCAG 2.2 AA audit | Before test | Product |
