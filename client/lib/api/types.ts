@@ -269,6 +269,14 @@ export interface GetExplanationResponse {
   statements: ExplanationStatementWithCitations[];
 }
 
+/** C-019 request body; the initial en-NG version is not a valid translation target. */
+export interface TranslateExplanationInput {
+  language: ExplanationLanguage;
+}
+
+/** C-019 response envelope; same shape as C-018 for the requested language version. */
+export type TranslateExplanationResponse = GetExplanationResponse;
+
 /** Message.role values from .contracts/schemas/Message.json (C-022, C-023, FEAT-006). */
 export type MessageRole = 'patient' | 'agent';
 

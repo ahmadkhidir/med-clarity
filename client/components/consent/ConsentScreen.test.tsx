@@ -95,6 +95,7 @@ interface MockApi {
   retryTranscription: ReturnType<typeof vi.fn>;
   getExplanation: ReturnType<typeof vi.fn>;
   retryExplanation: ReturnType<typeof vi.fn>;
+  translateExplanation: ReturnType<typeof vi.fn>;
   getConversation: ReturnType<typeof vi.fn>;
   askFollowUp: ReturnType<typeof vi.fn>;
 }
@@ -111,6 +112,7 @@ function createMockApi(): MockApi {
   const retryTranscription = vi.fn();
   const getExplanation = vi.fn();
   const retryExplanation = vi.fn();
+  const translateExplanation = vi.fn();
   const getConversation = vi.fn();
   const askFollowUp = vi.fn();
   return {
@@ -126,6 +128,7 @@ function createMockApi(): MockApi {
       retryTranscription,
       getExplanation,
       retryExplanation,
+      translateExplanation,
       getConversation,
       askFollowUp,
     },
@@ -140,6 +143,7 @@ function createMockApi(): MockApi {
     retryTranscription,
     getExplanation,
     retryExplanation,
+    translateExplanation,
     getConversation,
     askFollowUp,
   };

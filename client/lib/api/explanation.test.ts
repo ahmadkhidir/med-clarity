@@ -3,8 +3,8 @@ import { ApiError, MedClarityApiClient } from './client';
 import type { ExplanationCitation, GetExplanationResponse } from './types';
 
 /**
- * Contract tests for the grounded explanation client methods (C-018 get, C-020 retry,
- * FEAT-005).
+ * Contract tests for the grounded explanation client methods (C-018 get, C-019 translate,
+ * C-020 retry, FEAT-005, FEAT-007).
  */
 
 const explanation = {
@@ -353,5 +353,95 @@ describe('MedClarity API client explanation contracts (C-018, C-020, FEAT-005)',
       .catch((error: unknown) => error);
     expect(invalid).toBeInstanceOf(ApiError);
     expect(invalid).toMatchObject({ kind: 'invalid-response', retryable: true });
+  });
+});
+
+const yorubaExplanation = {
+  ...explanation,
+  id: 'explanation-yo',
+  language: 'yo' as const,
+};
+
+const yorubaResponse: GetExplanationResponse = {
+  explanation: yorubaExplanation,
+  statements: response.statements.map((statement) => ({
+    ...statement,
+    explanationId: 'explanation-yo',
+    text: 'Yo statement text.',
+    citations: statement.citations.map((citation) => ({
+      ...citation,
+      quoteTranslation: 'Yo quote translation.',
+    })),
+  })),
+};
+
+describe('MedClarity API client translation contract (C-019, FEAT-007)', () => {
+  it('posts the target language to C-019 and parses the translated version', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(200, yorubaResponse)) as unknown as typeof fetch;
+    const client = makeClient(fetchImpl);
+
+    const result = await client.translateExplanation(
+      'consult/1',
+      { accessToken: 'signed-token', sessionKey: 'session-key-1' },
+      { language: 'yo' },
+    );
+
+    expect(result).toEqual(yorubaResponse);
+    const [url, init] = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(url).toBe('http://api.test/consultations/consult%2F1/explanation/translations');
+    expect(init.method).toBe('POST');
+    expect(init.body).toBe(JSON.stringify({ language: 'yo' }));
+    expect(headersOf(init)).toEqual({
+      'X-Correlation-ID': 'corr-explanation',
+      Authorization: 'Bearer signed-token',
+      'X-Session-Key': 'session-key-1',
+      'Content-Type': 'application/json',
+    });
+  });
+
+  it('never sends the initial en-NG version as a translation target', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(200, response)) as unknown as typeof fetch;
+    const client = makeClient(fetchImpl);
+
+    const error = await client
+      .translateExplanation('consult-1', { accessToken: 'signed-token' }, { language: 'en-NG' })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ kind: 'http', status: 422, code: 'unsupported_language' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('propagates a retryable 502 without inventing a translated version', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse(502, {
+        error: {
+          code: 'provider_unavailable',
+          message: 'Translation provider failed.',
+          correlationId: 'corr-translation',
+          retryable: true,
+        },
+      }),
+    ) as unknown as typeof fetch;
+    const client = makeClient(fetchImpl);
+
+    const error = await client
+      .translateExplanation('consult-1', { accessToken: 'signed-token' }, { language: 'yo' })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 502, code: 'provider_unavailable', retryable: true });
+  });
+
+  it('rejects a C-019 response in a different language than requested', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(200, response)) as unknown as typeof fetch;
+    const client = makeClient(fetchImpl);
+
+    const error = await client
+      .translateExplanation('consult-1', { accessToken: 'signed-token' }, { language: 'yo' })
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ kind: 'invalid-response', retryable: true });
   });
 });

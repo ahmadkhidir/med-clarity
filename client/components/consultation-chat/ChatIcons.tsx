@@ -132,3 +132,11 @@ export function PhoneIcon({ className }: ChatIconProps) {
     </svg>
   );
 }
+
+export function ChevronDownIcon({ className }: ChatIconProps) {
+  return (
+    <svg {...baseProps(className)}>
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}

@@ -331,6 +331,12 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
         contentRange: null,
       })),
   );
+  const translateExplanation = vi.fn(
+    overrides.translateExplanation as ConsultationChatApi['translateExplanation'] ??
+      (async () => {
+        throw new Error('translateExplanation was not stubbed for this test');
+      }),
+  );
   const api = {
     getConsultation,
     getRecordingStatus,
@@ -341,6 +347,7 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
     retrySummary,
     getExplanation,
     retryExplanation,
+    translateExplanation,
     getConversation,
     askFollowUp,
     getRecordingAudio,
@@ -356,6 +363,7 @@ function defaultApi(overrides: Partial<Record<keyof ConsultationChatApi, unknown
     retrySummary,
     getExplanation,
     retryExplanation,
+    translateExplanation,
     getConversation,
     askFollowUp,
     getRecordingAudio,
@@ -1348,6 +1356,44 @@ const explanationStatements: ExplanationStatementWithCitations[] = [
   },
 ];
 
+const yorubaExplanation: Explanation = {
+  id: 'explanation-yo',
+  consultationId: CONSULTATION_ID,
+  language: 'yo',
+  status: 'ready',
+  createdAt: '2026-12-14T10:08:00Z',
+  updatedAt: '2026-12-14T10:08:30Z',
+};
+
+const yorubaStatements: ExplanationStatementWithCitations[] = [
+  {
+    id: 'statement-yo-condition',
+    explanationId: 'explanation-yo',
+    section: 'condition',
+    text: 'Ẹ̀jẹ̀ ọ̀wọ́ rẹ ga ju bí ó ṣe yẹ lọ lónìí.',
+    position: 0,
+    createdAt: '2026-12-14T10:08:30Z',
+    citations: [
+      explanationCitation('citation-yo-condition', 'statement-yo-condition', {
+        quoteTranslation: 'Yoruba condition quote translation.',
+      }),
+    ],
+  },
+  {
+    id: 'statement-yo-medicine',
+    explanationId: 'explanation-yo',
+    section: 'medicines',
+    text: 'Amlodipine 5 mg - mu oogun kan lẹhin ounjẹ owurọ.',
+    position: 0,
+    createdAt: '2026-12-14T10:08:30Z',
+    citations: [
+      explanationCitation('citation-yo-medicine', 'statement-yo-medicine', {
+        quoteTranslation: 'Yoruba quote translation.',
+      }),
+    ],
+  },
+];
+
 function explanationPendingError(): ApiError {
   return new ApiError({
     kind: 'http',
@@ -1644,6 +1690,246 @@ describe('Consultation Chat grounded explanation states (FEAT-005, C-018, C-020)
     expect(screen.getByText('Your blood pressure is higher than normal today.')).toBeVisible();
     expect(loads).toBe(2);
     expect(getExplanation).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Consultation Chat language switching (FEAT-007, C-018, C-019)', () => {
+  async function openLanguagePicker(
+    user: ReturnType<typeof userEvent.setup>,
+    current: string,
+  ) {
+    await user.click(
+      screen.getByRole('button', {
+        name: `Choose explanation language, current: ${current}`,
+      }),
+    );
+    return screen.getByRole('dialog', { name: 'Choose explanation language' });
+  }
+
+  function readyApi(overrides: Parameters<typeof defaultApi>[0] = {}) {
+    return defaultApi({
+      getVisitSummary: async () => ({ summary, items: richSummaryItems }),
+      getExplanation: async () => ({ explanation, statements: explanationStatements }),
+      ...overrides,
+    });
+  }
+
+  it('opens the picker with five languages, the current one selected and disabled, and no request', async () => {
+    const { api, translateExplanation } = readyApi();
+    const user = userEvent.setup();
+    renderScreen(api);
+    await expectState('explanation');
+
+    const dialog = await openLanguagePicker(user, 'English (Nigeria)');
+
+    const radios = within(dialog).getAllByRole('radio');
+    expect(radios).toHaveLength(5);
+    const current = within(dialog).getByRole('radio', { name: 'English (Nigeria)' });
+    expect(current).toBeChecked();
+    expect(current).toBeDisabled();
+    expect(within(dialog).getByText('Current')).toBeVisible();
+    expect(within(dialog).getByRole('button', { name: 'Apply language' })).toBeDisabled();
+    expect(within(dialog).getByText('You can listen to the explanation in English (Nigeria).')).toBeVisible();
+    expect(translateExplanation).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole('radio', { name: 'Yoruba' }));
+    expect(
+      within(dialog).getByText('Audio is not available in Yoruba. You can listen in English.'),
+    ).toBeVisible();
+    expect(within(dialog).getByRole('button', { name: 'Apply language' })).toBeEnabled();
+    expect(translateExplanation).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'Choose explanation language' })).toBeNull();
+    expect(translateExplanation).not.toHaveBeenCalled();
+  });
+
+  it('keeps the current explanation while translating, then shows translated headings, statements, quote translation, and the audio-unavailable notice', async () => {
+    const pending = deferred<Awaited<ReturnType<ConsultationChatApi['translateExplanation']>>>();
+    const { api, translateExplanation } = readyApi({
+      translateExplanation: async () => pending.promise,
+    });
+    const user = userEvent.setup();
+    renderScreen(api);
+    await expectState('explanation');
+    expect(screen.queryByText('Audio is not available in Yoruba.')).toBeNull();
+
+    const dialog = await openLanguagePicker(user, 'English (Nigeria)');
+    await user.click(within(dialog).getByRole('radio', { name: 'Yoruba' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Apply language' }));
+
+    expect(translateExplanation).toHaveBeenCalledTimes(1);
+    expect(translateExplanation).toHaveBeenCalledWith(
+      CONSULTATION_ID,
+      expect.objectContaining({ accessToken: 'signed-token', sessionKey: 'session-key-1' }),
+      { language: 'yo' },
+      expect.anything(),
+    );
+    expect(screen.queryByRole('dialog', { name: 'Choose explanation language' })).toBeNull();
+    expect(screen.getByText('Translating your explanation into Yoruba…')).toBeVisible();
+    expect(screen.getByText('Your blood pressure is higher than normal today.')).toBeVisible();
+
+    pending.resolve({ explanation: yorubaExplanation, statements: yorubaStatements });
+
+    await waitFor(() =>
+      expect(screen.getByText('Ẹ̀jẹ̀ ọ̀wọ́ rẹ ga ju bí ó ṣe yẹ lọ lónìí.')).toBeVisible(),
+    );
+    expect(screen.queryByText('Your blood pressure is higher than normal today.')).toBeNull();
+    expect(screen.queryByText('Translating your explanation into Yoruba…')).toBeNull();
+
+    const headings = Array.from(
+      document.querySelectorAll('[data-explanation="ready"] h3'),
+    ).map((heading) => heading.textContent);
+    expect(headings).toContain('Ipò ìlera');
+    expect(headings).toContain('Oògùn');
+    expect(screen.getByText('Amlodipine 5 mg - mu oogun kan lẹhin ounjẹ owurọ.')).toBeVisible();
+
+    const citationButton = document.querySelector(
+      '[data-explanation-citation="citation-yo-medicine"]',
+    ) as HTMLButtonElement;
+    expect(within(citationButton).getByText('Take one tablet after breakfast.')).toBeVisible();
+    expect(within(citationButton).getByText('Ìtumọ̀')).toBeVisible();
+    expect(within(citationButton).getByText('Yoruba quote translation.')).toBeVisible();
+
+    expect(screen.getByText('Audio is not available in Yoruba.')).toBeVisible();
+    expect(screen.getByText('You can listen in English instead.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Listen in Yoruba' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Choose explanation language, current: Yoruba' }),
+    ).toBeVisible();
+  });
+
+  it('shows the original quote and its translation together in evidence after switching', async () => {
+    const { api } = readyApi({
+      translateExplanation: async () => ({
+        explanation: yorubaExplanation,
+        statements: yorubaStatements,
+      }),
+    });
+    const user = userEvent.setup();
+    renderScreen(api);
+    await expectState('explanation');
+
+    const dialog = await openLanguagePicker(user, 'English (Nigeria)');
+    await user.click(within(dialog).getByRole('radio', { name: 'Yoruba' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Apply language' }));
+    await waitFor(() =>
+      expect(screen.getByText('Ẹ̀jẹ̀ ọ̀wọ́ rẹ ga ju bí ó ṣe yẹ lọ lónìí.')).toBeVisible(),
+    );
+
+    await user.click(
+      document.querySelector(
+        '[data-explanation-citation="citation-yo-medicine"]',
+      ) as HTMLButtonElement,
+    );
+    const evidence = screen.getByRole('dialog', { name: 'Source in transcript' });
+    expect(within(evidence).getByText('Take one tablet after breakfast.')).toBeVisible();
+    expect(within(evidence).getByText('Ìtumọ̀')).toBeVisible();
+    expect(within(evidence).getByText('Yoruba quote translation.')).toBeVisible();
+  });
+
+  it('keeps the English explanation on a 502 and retries the same language from the notice', async () => {
+    let attempts = 0;
+    const { api, translateExplanation } = readyApi({
+      translateExplanation: async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw httpError(502, 'Translation provider failed.', true);
+        }
+        return { explanation: yorubaExplanation, statements: yorubaStatements };
+      },
+    });
+    const user = userEvent.setup();
+    renderScreen(api);
+    await expectState('explanation');
+
+    const dialog = await openLanguagePicker(user, 'English (Nigeria)');
+    await user.click(within(dialog).getByRole('radio', { name: 'Yoruba' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Apply language' }));
+
+    expect(
+      await screen.findByText(
+        "We couldn't translate the explanation into Yoruba. Your explanation stays in English (Nigeria).",
+      ),
+    ).toBeVisible();
+    expect(screen.getByText('Translation failed')).toBeVisible();
+    expect(screen.getByText('Your blood pressure is higher than normal today.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Listen in Yoruba' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Retry translation' }));
+
+    await waitFor(() =>
+      expect(screen.getByText('Ẹ̀jẹ̀ ọ̀wọ́ rẹ ga ju bí ó ṣe yẹ lọ lónìí.')).toBeVisible(),
+    );
+    expect(screen.queryByText('Translation failed')).toBeNull();
+    expect(translateExplanation).toHaveBeenCalledTimes(2);
+    expect(translateExplanation).toHaveBeenLastCalledWith(
+      CONSULTATION_ID,
+      expect.objectContaining({ accessToken: 'signed-token', sessionKey: 'session-key-1' }),
+      { language: 'yo' },
+      expect.anything(),
+    );
+  });
+
+  it('keeps the current explanation with a retry notice on a network failure', async () => {
+    const { api } = readyApi({
+      translateExplanation: async () => {
+        throw new ApiError({ kind: 'network', message: 'Network unavailable.' });
+      },
+    });
+    const user = userEvent.setup();
+    renderScreen(api);
+    await expectState('explanation');
+
+    const dialog = await openLanguagePicker(user, 'English (Nigeria)');
+    await user.click(within(dialog).getByRole('radio', { name: 'Hausa' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Apply language' }));
+
+    expect(
+      await screen.findByText(
+        "We couldn't translate the explanation into Hausa. Your explanation stays in English (Nigeria).",
+      ),
+    ).toBeVisible();
+    expect(document.querySelector('main')?.getAttribute('data-translation-state')).toBe('failed');
+    await expectState('explanation');
+    expect(screen.getByText('Your blood pressure is higher than normal today.')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText('Translation failed')).toBeNull();
+    expect(document.querySelector('main')?.getAttribute('data-translation-state')).toBe('idle');
+  });
+
+  it('switches back to English without a translation request', async () => {
+    const { api, translateExplanation, getExplanation } = readyApi({
+      translateExplanation: async () => ({
+        explanation: yorubaExplanation,
+        statements: yorubaStatements,
+      }),
+    });
+    const user = userEvent.setup();
+    renderScreen(api);
+    await expectState('explanation');
+
+    let dialog = await openLanguagePicker(user, 'English (Nigeria)');
+    await user.click(within(dialog).getByRole('radio', { name: 'Yoruba' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Apply language' }));
+    await waitFor(() =>
+      expect(screen.getByText('Ẹ̀jẹ̀ ọ̀wọ́ rẹ ga ju bí ó ṣe yẹ lọ lónìí.')).toBeVisible(),
+    );
+    expect(translateExplanation).toHaveBeenCalledTimes(1);
+
+    dialog = await openLanguagePicker(user, 'Yoruba');
+    expect(within(dialog).getByRole('radio', { name: 'Yoruba' })).toBeDisabled();
+    expect(within(dialog).getByRole('radio', { name: 'English (Nigeria)' })).toBeEnabled();
+    await user.click(within(dialog).getByRole('radio', { name: 'English (Nigeria)' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Apply language' }));
+
+    await waitFor(() =>
+      expect(screen.getByText('Your blood pressure is higher than normal today.')).toBeVisible(),
+    );
+    expect(translateExplanation).toHaveBeenCalledTimes(1);
+    expect(getExplanation).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Audio is not available in Yoruba.')).toBeNull();
   });
 });
 

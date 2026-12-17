@@ -1,7 +1,9 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import type {
   ExplanationCitation,
+  ExplanationLanguage,
   ExplanationStatementWithCitations,
   TranscriptSegment,
 } from '@/lib/api/types';
@@ -17,6 +19,8 @@ import {
   resolveStatementCitations,
 } from '@/lib/explanation/explanationView';
 import { formatTranscriptTimestamp, speakerLabel } from '@/lib/transcript/transcriptFormat';
+import { htmlLang } from '@/lib/follow_up/followUpView';
+import { EXPLANATION_TRANSLATION_LABELS } from '@/lib/explanation/translationCopy';
 import { AlertTriangleIcon, ClockIcon } from './ChatIcons';
 import type { ExplanationCitationSelection } from './ExplanationEvidencePanel';
 
@@ -31,6 +35,10 @@ export interface ExplanationViewProps {
   segmentsById: ReadonlyMap<string, TranscriptSegment>;
   selectedCitationId: string | null;
   onOpenCitation: (selection: ExplanationCitationSelection) => void;
+  /** Language of the displayed explanation version; headings and quote translations follow it (FEAT-007). */
+  language?: ExplanationLanguage;
+  /** Language picker trigger shown beside the explanation heading (FEAT-007). */
+  headerAction?: ReactNode;
 }
 
 const SECTION_CARD_CLASS =
@@ -47,12 +55,14 @@ function CitationButton({
   citation,
   resolved,
   selected,
+  language,
   onOpenCitation,
 }: {
   statementId: string;
   citation: ExplanationCitation;
   resolved: ReturnType<typeof resolveStatementCitations>[number];
   selected: boolean;
+  language: ExplanationLanguage;
   onOpenCitation: (selection: ExplanationCitationSelection) => void;
 }) {
   const timestamp =
@@ -94,9 +104,25 @@ function CitationButton({
           {speaker && timestamp ? `${speaker} · ${timestamp}` : (timestamp ?? 'Source')}
         </span>
       )}
-      <span className="font-body text-caption text-text-primary text-pretty">
+      <span
+        lang={citation.quoteLanguage ?? undefined}
+        className="font-body text-caption text-text-primary text-pretty"
+      >
         {citation.quote}
       </span>
+      {citation.quoteTranslation && (
+        <span className="flex flex-col gap-space-1 border-t-1 border-neutral-300 pt-space-2">
+          <span className="font-body text-caption text-text-secondary">
+            {EXPLANATION_TRANSLATION_LABELS[language]}
+          </span>
+          <span
+            lang={htmlLang(language)}
+            className="font-body text-caption text-text-primary text-pretty"
+          >
+            {citation.quoteTranslation}
+          </span>
+        </span>
+      )}
     </button>
   );
 }
@@ -106,8 +132,10 @@ export function ExplanationView({
   segmentsById,
   selectedCitationId,
   onOpenCitation,
+  language = 'en-NG',
+  headerAction,
 }: ExplanationViewProps) {
-  const sections = groupExplanationSections(statements);
+  const sections = groupExplanationSections(statements, language);
 
   return (
     <section
@@ -115,9 +143,12 @@ export function ExplanationView({
       data-explanation="ready"
       className="flex flex-col gap-space-4"
     >
-      <h2 id="explanation-heading" className="font-display text-heading-md text-primary-900">
-        {EXPLANATION_HEADING}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-space-3">
+        <h2 id="explanation-heading" className="font-display text-heading-md text-primary-900">
+          {EXPLANATION_HEADING}
+        </h2>
+        {headerAction}
+      </div>
 
       {sections.map(({ meta, statements: sectionStatements }) => {
         const warning = explanationSectionIsWarning(meta.id);
@@ -182,6 +213,7 @@ export function ExplanationView({
                             citation={resolved.citation}
                             resolved={resolved}
                             selected={selectedCitationId === resolved.citation.id}
+                            language={language}
                             onOpenCitation={onOpenCitation}
                           />
                         ))}
