@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 import pytest
+from fastapi import Response
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
@@ -57,6 +58,50 @@ def test_allowed_origin_preflight_returns_explicit_policy(monkeypatch: pytest.Mo
     }
     assert {header.lower() for header in ALLOWED_HEADERS} <= allowed_headers
     assert "vary" in response.headers
+
+
+def test_follow_up_preflight_allows_request_token_header() -> None:
+    """The split-origin follow-up request preflights X-Request-Token (C-023, NFR-017)."""
+    with cors_client(cors_allowed_origins=[CLIENT_ORIGIN]) as client:
+        response = client.options(
+            "/consultations/consult-1/messages",
+            headers={
+                "Origin": CLIENT_ORIGIN,
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "authorization, content-type, "
+                "x-session-key, x-correlation-id, x-request-token",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == CLIENT_ORIGIN
+    allowed_headers = {
+        header.strip().lower()
+        for header in response.headers["access-control-allow-headers"].split(",")
+    }
+    assert "x-request-token" in allowed_headers
+
+
+def test_rate_limited_cross_origin_response_exposes_retry_after() -> None:
+    """A 429 response exposes Retry-After to the browser client (C-023, NFR-019)."""
+    settings = Settings(_env_file=None, cors_allowed_origins=[CLIENT_ORIGIN])
+    application = create_app(settings)
+
+    @application.get("/probe/rate-limited")
+    async def rate_limited() -> Response:
+        return Response(status_code=429, headers={"Retry-After": "7"})
+
+    with TestClient(application) as client:
+        response = client.get("/probe/rate-limited", headers={"Origin": CLIENT_ORIGIN})
+
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "7"
+    assert response.headers["access-control-allow-origin"] == CLIENT_ORIGIN
+    exposed_headers = {
+        header.strip().lower()
+        for header in response.headers["access-control-expose-headers"].split(",")
+    }
+    assert {"retry-after", "x-correlation-id"} <= exposed_headers
 
 
 def test_disallowed_origin_preflight_has_no_allow_origin_header() -> None:
