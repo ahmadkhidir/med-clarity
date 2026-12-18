@@ -64,6 +64,8 @@ export interface WelcomeScreenProps {
  * Welcome screen composition and orchestration (screen 01-welcome, route `/`).
  *
  * Reads and writes Preference(language) through C-002/C-003 with the browser session key.
+ * The screen is one centered column at every device class; the first-visit illustration
+ * sits in flow between the boundary notice and the actions, sized by the artwork itself.
  * The Start a consultation action owns the first view; the promise and boundary notice sit
  * above it, the language select and quieter links below. Every declared state is composed:
  * Loading skeleton, first-visit illustration, Returning visit, load Error with the default
@@ -221,21 +223,8 @@ export function WelcomeScreen({ api: injectedApi }: WelcomeScreenProps) {
       {showSkeleton ? (
         <WelcomeLoadingSkeleton />
       ) : (
-        <div
-          className={
-            illustrationVisible
-              ? 'grid grid-cols-1 gap-space-6 desktop:grid-cols-2 desktop:items-center desktop:gap-space-8'
-              : 'flex flex-col gap-space-6'
-          }
-        >
-          <section
-            aria-labelledby="welcome-title"
-            className={
-              illustrationVisible
-                ? 'flex flex-col gap-space-5 desktop:col-start-1 desktop:row-start-1'
-                : 'flex flex-col gap-space-5'
-            }
-          >
+        <div className="flex flex-col gap-space-6">
+          <section aria-labelledby="welcome-title" className="flex flex-col gap-space-5">
             <div className="flex flex-col gap-space-3">
               <h1
                 id="welcome-title"
@@ -303,7 +292,7 @@ export function WelcomeScreen({ api: injectedApi }: WelcomeScreenProps) {
           </section>
 
           {illustrationVisible && (
-            <figure className="mx-auto flex w-4/5 items-center justify-center tablet:w-1/2 desktop:col-start-2 desktop:row-span-2 desktop:row-start-1 desktop:w-full desktop:rounded-xl desktop:border-1 desktop:border-primary-300 desktop:bg-primary-100 desktop:p-space-7">
+            <figure className="mx-auto flex w-4/5 items-center justify-center tablet:w-1/2">
               <img
                 src={WELCOME_ILLUSTRATION_SRC}
                 alt={WELCOME_ILLUSTRATION_ALT}
@@ -314,14 +303,7 @@ export function WelcomeScreen({ api: injectedApi }: WelcomeScreenProps) {
             </figure>
           )}
 
-          <section
-            aria-label="Get started"
-            className={
-              illustrationVisible
-                ? 'flex flex-col gap-space-4 desktop:col-start-1 desktop:row-start-2'
-                : 'flex flex-col gap-space-4'
-            }
-          >
+          <section aria-label="Get started" className="flex flex-col gap-space-4">
             <Link
               href={CONSENT_ROUTE}
               aria-disabled={startEnabled ? undefined : true}
