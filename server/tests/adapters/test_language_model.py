@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import urllib.error
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import pytest
 from pydantic import SecretStr
@@ -164,13 +164,33 @@ def test_request_sends_responses_instructions_and_separate_untrusted_data() -> N
     assert body["top_p"] == 0.95
     # Reasoning output can exhaust small budgets, so the sent budget is floored (1024 -> 8192).
     assert body["max_output_tokens"] == 8192
-    assert body["text"] == {"format": {"type": "json_object"}}
+    # FEAT-004 (#147): structured output uses Responses json_schema with the request schema.
+    assert body["text"] == {
+        "format": {
+            "type": "json_schema",
+            "name": "visit-extraction-v1",
+            "schema": {"type": "object", "properties": {}},
+            "strict": False,
+        }
+    }
     content = body["input"][0]["content"]
     assert len(content) == 1
     assert content[0]["type"] == "input_text"
     data = json.loads(content[0]["text"])
     assert data == {"transcript": [{"segmentId": "seg-1", "text": SECRET_TRANSCRIPT}]}
     assert "Fixed system instructions." not in content[0]["text"]
+
+
+def test_request_without_response_schema_falls_back_to_json_object() -> None:
+    output_text = json.dumps({"items": [], "schemaVersion": "visit-extraction-v1"})
+    opener = FakeOpener(response=FakeResponse(body=_responses_payload(output_text)))
+    request = replace(_request(), response_schema={})
+
+    result = _adapter(opener).generate(request)
+
+    assert result == {"items": [], "schemaVersion": "visit-extraction-v1"}
+    body = json.loads(opener.requests[0].data.decode("utf-8"))  # type: ignore[attr-defined]
+    assert body["text"] == {"format": {"type": "json_object"}}
 
 
 def test_provider_output_variants_are_parsed_and_refusal_maps() -> None:

@@ -19,6 +19,7 @@ from app.services.explanation.policy import (
     TranscriptSegmentSnapshot,
     build_prepared_statements,
 )
+from app.services.explanation.schema import EXPLANATION_SCHEMA_VERSION, ExplanationOutput
 
 
 def _seg(
@@ -197,6 +198,49 @@ def test_schema_validation_rejects_bad_shapes_version_and_unknown_fields() -> No
                 matched_references={},
             )
         assert raised.value.code == "schema_invalid"
+
+
+def test_schema_version_minor_variants_normalize_to_current_version() -> None:
+    # FEAT-005, NFR-026 (#147): sibling of the extraction fix; the pinned model
+    # returned integer 1 / "1.0" variants live instead of the canonical string.
+    for variant in (1, 1.0, "1", "1.0", "v1", " visit-explanation-v1 ", "visit_explanation_v1"):
+        output = ExplanationOutput.model_validate({"schemaVersion": variant, "statements": []})
+        assert output.schemaVersion == EXPLANATION_SCHEMA_VERSION
+
+    alias_output = ExplanationOutput.model_validate({"schema_version": 1, "statements": []})
+    assert alias_output.schemaVersion == EXPLANATION_SCHEMA_VERSION
+
+    segments = [_seg("seg-1", "Take Panadol.")]
+    items = [_item("item-1", "medicines", "Panadol", segment_id="seg-1")]
+    raw = _output(
+        [
+            _statement(
+                "medicines",
+                "Take Panadol.",
+                ["item-1"],
+                [{"segmentId": "seg-1", "quote": "Take Panadol."}],
+            )
+        ]
+    )
+    raw["schemaVersion"] = 1
+    prepared = build_prepared_statements(
+        raw, summary_items=items, transcript=segments, matched_references={}
+    )
+    assert [statement.text for statement in prepared] == ["Take Panadol."]
+
+
+def test_schema_version_other_values_stay_rejected() -> None:
+    segments = [_seg("seg-1", "Take Panadol.")]
+    items = [_item("item-1", "medicines", "Panadol", segment_id="seg-1")]
+    for variant in (2, 0, 1.5, True, None, "2", "v2", "visit-explanation-v2", "wrong"):
+        with pytest.raises(ExplanationOutputError) as exc_info:
+            build_prepared_statements(
+                {"schemaVersion": variant, "statements": []},
+                summary_items=items,
+                transcript=segments,
+                matched_references={},
+            )
+        assert exc_info.value.code == "schema_invalid"
 
 
 def test_transcript_citation_requires_exact_verbatim_quote_and_exact_start_time() -> None:
