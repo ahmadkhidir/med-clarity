@@ -1,12 +1,13 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help install client-dev client-build client-lint client-test client-test-e2e \
+.PHONY: help install client-dev client-run client-build client-lint client-test client-test-e2e \
 	server-dev server-run server-workers server-lint server-type server-test eval-test eval-lint contracts-lint lint test
 
 help:
 	@printf '%s\n' \
 		'install            Install JavaScript dependencies and sync Python environments' \
 		'client-dev         Start the Next.js dev server' \
+		'client-run         Build and run the production client' \
 		'client-build       Build the Next.js client for production' \
 		'client-lint        Run client ESLint' \
 		'client-test        Run client Vitest logic tests' \
@@ -30,6 +31,10 @@ install:
 
 client-dev:
 	pnpm --dir client dev
+
+client-run:
+	pnpm --dir client build
+	pnpm --dir client start
 
 client-build:
 	pnpm --dir client build
