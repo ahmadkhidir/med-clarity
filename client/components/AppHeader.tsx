@@ -11,7 +11,7 @@ import { HistoryIcon, SettingsIcon } from '@/components/HeaderIcons';
  */
 export function AppHeader() {
   return (
-    <header className="border-b-1 border-app-header-border bg-app-header-background">
+    <header className="sticky top-0 z-20 border-b-1 border-app-header-border bg-app-header-background">
       <div className="mx-auto flex w-full max-w-tablet items-center justify-between gap-space-3 px-screen-margin py-space-3">
         <Link
           href="/"
