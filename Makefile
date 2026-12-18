@@ -1,17 +1,20 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help install client-dev client-build client-lint client-test client-test-e2e \
-	server-dev server-lint server-type server-test eval-test eval-lint contracts-lint lint test
+.PHONY: help install client-dev client-run client-build client-lint client-test client-test-e2e \
+	server-dev server-run server-workers server-lint server-type server-test eval-test eval-lint contracts-lint lint test
 
 help:
 	@printf '%s\n' \
 		'install            Install JavaScript dependencies and sync Python environments' \
 		'client-dev         Start the Next.js dev server' \
+		'client-run         Build and run the production client' \
 		'client-build       Build the Next.js client for production' \
 		'client-lint        Run client ESLint' \
 		'client-test        Run client Vitest logic tests' \
 		'client-test-e2e    Run Playwright browser tests' \
 		'server-dev         Start the FastAPI dev server' \
+		'server-run         Start the dev server with background workers' \
+		'server-workers     Start server background workers only' \
 		'server-lint        Run server Ruff checks' \
 		'server-type        Run server mypy type checks' \
 		'server-test        Run server pytest suite' \
@@ -29,6 +32,10 @@ install:
 client-dev:
 	pnpm --dir client dev
 
+client-run:
+	pnpm --dir client build
+	pnpm --dir client start
+
 client-build:
 	pnpm --dir client build
 
@@ -43,6 +50,20 @@ client-test-e2e:
 
 server-dev:
 	uv run --directory server uvicorn app.main:app --reload
+
+server-run:
+	@trap 'kill $$(jobs -p) 2>/dev/null || true' 0 INT TERM; \
+	uv run --directory server python -m app.jobs.transcription & \
+	uv run --directory server python -m app.jobs.extraction & \
+	uv run --directory server python -m app.jobs.explanation & \
+	uv run --directory server uvicorn app.main:app --reload
+
+server-workers:
+	@trap 'kill $$(jobs -p) 2>/dev/null || true' 0 INT TERM; \
+	uv run --directory server python -m app.jobs.transcription & \
+	uv run --directory server python -m app.jobs.extraction & \
+	uv run --directory server python -m app.jobs.explanation & \
+	wait
 
 server-lint:
 	uv run --directory server ruff check .
