@@ -9,7 +9,15 @@ User-Agent (Cloudflare 403/1010) and returns MissingSessionID/400 without the
 x-opencode-session routing header (verified live 2026-12-17 on the Responses endpoint),
 so every request carries an explicit MedClarity User-Agent and session header.
 Reasoning output can exhaust small max_output_tokens budgets, so the sent
-budget is floored above the configured value.
+budget is floored above the configured value. Structured output is requested in
+Responses ``text`` ``json_schema`` format carrying the request ``response_schema``
+when one is provided, constraining the model to the declared shapes instead of
+free-form JSON (FEAT-004, #147). Verified live against the pinned gateway
+2026-12-18: it accepts ``json_schema`` with ``strict`` false for every shipped
+request schema, and rejects ``strict`` true because the Pydantic schemas do not
+list every property as ``required``; Pydantic validation remains the authority,
+and the output schemas normalize minor ``schemaVersion`` variants.
+Free-form ``json_object`` is requested only when no response schema is provided.
 
 Provider types, credentials, and error bodies stay inside this module; services receive
 only a parsed structured object or a fixed safe error class.
@@ -20,6 +28,7 @@ Tests inject deterministic offline fakes and never call a live provider.
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -160,6 +169,22 @@ def _required_pinned(value: str | None, label: str) -> str:
     return resolved
 
 
+_SCHEMA_NAME_UNSAFE = re.compile(r"[^A-Za-z0-9_-]+")
+
+
+def _structured_format(request: LanguageModelRequest) -> dict[str, object]:
+    """Responses ``text.format`` for one request: ``json_schema`` when a schema is given."""
+    if not request.response_schema:
+        return {"type": "json_object"}
+    name = _SCHEMA_NAME_UNSAFE.sub("_", request.schema_version).strip("_")[:64].strip("_")
+    return {
+        "type": "json_schema",
+        "name": name or "structured_output",
+        "schema": request.response_schema,
+        "strict": False,
+    }
+
+
 Opener = Callable[..., Any]
 
 
@@ -272,7 +297,7 @@ class HttpLanguageModelAdapter:
             "temperature": self._config.temperature,
             "top_p": self._config.top_p,
             "max_output_tokens": max(self._config.max_output_tokens, _MIN_MAX_OUTPUT_TOKENS),
-            "text": {"format": {"type": "json_object"}},
+            "text": {"format": _structured_format(request)},
         }
         encoded = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         return urllib.request.Request(

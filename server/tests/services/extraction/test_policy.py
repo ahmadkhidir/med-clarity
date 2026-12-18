@@ -9,6 +9,7 @@ from app.services.extraction.policy import (
     TranscriptSegmentSnapshot,
     build_prepared_items,
 )
+from app.services.extraction.schema import EXTRACTION_SCHEMA_VERSION, ExtractionOutput
 from app.services.medicine_reference import MedicineReferenceMatch, normalize_medicine_name
 
 
@@ -144,6 +145,48 @@ def test_schema_validation_rejects_out_of_bounds_unknown_fields_and_bad_medicine
         with pytest.raises(ExtractionOutputError) as exc_info:
             build_prepared_items(invalid, transcript=transcript, medicine_references=matcher)
         assert exc_info.value.code in {"schema_invalid", "ungrounded_output"}
+
+
+def test_schema_version_minor_variants_normalize_to_current_version() -> None:
+    # FEAT-004, NFR-025, C-017 (#147): the pinned model returned integer 1 live;
+    # minor variants must validate instead of dead-lettering as schema_invalid.
+    transcript = [_segment("seg-1", "You are going to use paracetamol for your headache.")]
+    for variant in (1, 1.0, "1", "1.0", "v1", " visit-extraction-v1 ", "visit_extraction_v1"):
+        output = ExtractionOutput.model_validate({"schemaVersion": variant, "items": []})
+        assert output.schemaVersion == EXTRACTION_SCHEMA_VERSION
+
+        items = build_prepared_items(
+            _output(
+                [
+                    _item(
+                        "medicines",
+                        "Use paracetamol for your headache.",
+                        segment_id="seg-1",
+                        quote="You are going to use paracetamol for your headache.",
+                        medicine_name="paracetamol",
+                    )
+                ],
+                schemaVersion=variant,
+            ),
+            transcript=transcript,
+            medicine_references=StubMedicineReferences(),
+        )
+        assert [item.section for item in items] == ["medicines"]
+
+    alias_output = ExtractionOutput.model_validate({"schema_version": 1, "items": []})
+    assert alias_output.schemaVersion == EXTRACTION_SCHEMA_VERSION
+
+
+def test_schema_version_other_values_stay_rejected() -> None:
+    transcript = [_segment("seg-1", "Take Panadol 500 mg twice daily.")]
+    for variant in (2, 0, 1.5, True, None, "2", "v2", "visit-extraction-v2", "wrong"):
+        with pytest.raises(ExtractionOutputError) as exc_info:
+            build_prepared_items(
+                {"schemaVersion": variant, "items": []},
+                transcript=transcript,
+                medicine_references=StubMedicineReferences(),
+            )
+        assert exc_info.value.code == "schema_invalid"
 
 
 def test_grounding_rejects_unknown_segment_and_quote_not_in_segment() -> None:
